@@ -82,9 +82,11 @@ async def main():
         assert next(r for r in s["found"] if r["prefix"] == "QMX")["areas"] == ["MUKAH", "SIBU"]
         print("ok  finds exactly the right plates, merges shared series")
         await ui.wait_for_function("document.querySelectorAll('#list li').length === 6")
+        await ui.click("#sifted")
         await ui.fill("#filter", "johor")
         assert await ui.locator("#list li").count() == 1
         await ui.fill("#filter", "")
+        await ui.keyboard.press("Escape")
         print("ok  the page shows and filters results")
 
         fake["stale_at"] = fake["posts"] + 20
@@ -100,9 +102,9 @@ async def main():
         s = finder.search
         assert not s["complete"] and [a["name"] for a in s["areas"] if a["state"] == "retry"] == ["KELANTAN"], s
         assert s["unknown"] == [{"area": "KELANTAN", "plate": "DFU 1234", "why": "Ralat sistem"}], s
-        await ui.get_by_text("1 registration area could not be verified.").wait_for()
+        await ui.get_by_text("1 area requires retry").wait_for()
         fake["broken"], before = "", fake["posts"]
-        await ui.get_by_role("button", name="Retry failed checks").click()
+        await ui.get_by_role("button", name="Retry").click()
         await until(lambda: finder.search["complete"])
         assert {r["plate"] for r in s["found"]} == {w for w in WANT if "1234" in w} and not s["unknown"], s
         assert fake["posts"] - before < 25, "retry went over finished areas again"

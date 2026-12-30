@@ -5,26 +5,29 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Plate Finder</title>
 <style>
-:root{color-scheme:light dark;--bg:#fbfbfa;--surface:#fff;--ink:#171716;--soft:#666662;--line:#e2e2de;--hover:#f0f0ed;
-  --ok:#15783a;--warn:#8f5400;--bad:#b42318;--focus:#2f6fdb;--plate-edge:#111}
-@media (prefers-color-scheme:dark){:root{--bg:#111112;--surface:#19191b;--ink:#ececea;--soft:#9c9c97;--line:#2c2c2f;--hover:#232326;
-  --ok:#57c97e;--warn:#e5ab52;--bad:#ff8379;--focus:#7aa7f7;--plate-edge:#4a4a4e}}
+:root{color-scheme:light dark;--bg:#fbfbfa;--surface:#fff;--ink:#171716;--soft:#5c5c58;--line:#dfdfda;--hover:#efefec;
+  --ok:#15783a;--warn:#8a5000;--bad:#b42318;--focus:#2f6fdb;--plate-edge:#111}
+@media (prefers-color-scheme:dark){:root{--bg:#111112;--surface:#1a1a1c;--ink:#f2f2f0;--soft:#b0b0ab;--line:#333336;--hover:#262629;
+  --ok:#57c97e;--warn:#ecb65f;--bad:#ff8b82;--focus:#7aa7f7;--plate-edge:#4a4a4e}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:1000px;margin:0 auto;padding:20px 20px 72px}
+main{max-width:1000px;margin:0 auto;padding:16px 20px 64px}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:7px;background:var(--surface);font-weight:500;white-space:nowrap;text-decoration:none;color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:7px;font-weight:500;white-space:nowrap;text-decoration:none;color:var(--ink)}
 .btn:hover{background:var(--hover)}
 .btn.main{background:var(--ink);border-color:var(--ink);color:var(--bg)}
-.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.quiet{border-color:transparent;color:var(--soft)}
+.btn.quiet:hover,.btn.quiet[aria-expanded=true],.pop[open]>.btn.quiet,.btn.quiet[aria-pressed=true]{color:var(--ink);background:var(--hover)}
+.btn:disabled,.btn:disabled:hover{background:none;border:1px dashed var(--line);color:var(--soft);font-weight:400;cursor:not-allowed}
 .link{color:var(--soft);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
 .link:hover{color:var(--ink)}
 .soft{color:var(--soft)}
 .num{font-variant-numeric:tabular-nums}
-.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
 
 .plate{display:inline-block;background:#0c0c0d;color:#fff;border-radius:5px;box-shadow:inset 0 0 0 1px var(--plate-edge);font:700 19px/1 "Arial Narrow","Liberation Sans Narrow",Arial,sans-serif;letter-spacing:.05em;word-spacing:.18em;padding:7px 9px;white-space:nowrap}
 /* The pressed plate: raised rim, embossed characters, a bolt at each end. */
@@ -34,7 +37,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .pressed::before,.pressed::after{content:"";position:absolute;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d6d6d6,#6d6d70 60%,#333)}
 .pressed::before{left:11px}.pressed::after{right:11px}
 
-header{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:36px;margin-bottom:44px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:36px;margin-bottom:24px}
 h1{margin:0;font-size:0}
 h1 .plate{font-size:13px;padding:6px 8px}
 .session{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
@@ -42,6 +45,8 @@ h1 .plate{font-size:13px;padding:6px 8px}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--soft);flex:none}
 .dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
 
+#ask{display:block;font-size:24px;font-weight:650;letter-spacing:-.02em;line-height:1.25;margin:32px 0 14px}
+.searched #ask{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 .search{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px}
 .search:focus-within{border-color:var(--soft)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1;min-width:0;cursor:text}
@@ -49,110 +54,139 @@ h1 .plate{font-size:13px;padding:6px 8px}
 .chips .plate button{width:28px;height:34px;color:#b5b5b5;font:400 17px/1 system-ui}
 .chips .plate button:hover{color:#fff}
 #digits{flex:1 1 130px;min-width:110px;height:34px;padding:0 6px;border:0;outline:0;background:none;font-size:16px}
-#digits::placeholder{color:var(--soft)}
+#digits::placeholder,#prefix::placeholder,#filter::placeholder{color:var(--soft);opacity:1}
 kbd{font:500 12px/1 system-ui;border:1px solid var(--line);border-radius:4px;padding:3px 6px;color:var(--soft)}
-.main kbd{border-color:currentColor;color:inherit;opacity:.6}
-.search .btn{min-height:34px}
-.options{margin-top:10px;font-size:14px}
-.options input,.tools input,.tools select{height:34px;border:1px solid var(--line);border-radius:7px;background:var(--surface);padding:0 10px}
-#prefix{width:150px;text-transform:uppercase}
-#prefix::placeholder{text-transform:none;color:var(--soft)}
+.btn kbd{border:0;padding:0;color:inherit;opacity:.7}
+.options{margin-top:8px;font-size:14px}
+.field{height:34px;border:1px solid var(--line);border-radius:7px;background:none;padding:0 10px}
+#prefix{width:120px;text-transform:uppercase}
+#prefix::placeholder{text-transform:none}
+#recent{display:flex;gap:12px;align-items:center;margin-left:auto;font-size:13px;min-width:0;white-space:nowrap;overflow-x:auto;scrollbar-width:none;min-height:34px}
 .pop{position:relative}
 .pop summary{list-style:none;cursor:pointer}
 .pop summary::-webkit-details-marker{display:none}
-.panel{position:absolute;z-index:5;top:40px;left:0;width:min(560px,calc(100vw - 40px));max-height:min(60vh,440px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;box-shadow:0 12px 32px #0002}
+.panel{position:absolute;z-index:5;top:40px;left:0;width:min(560px,calc(100vw - 40px));max-height:min(60vh,440px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;box-shadow:0 12px 32px #0003}
 .panel fieldset{border:0;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 12px}
-.panel label{display:flex;align-items:center;gap:8px;min-height:30px}
+.panel fieldset label{display:flex;align-items:center;gap:8px;min-height:30px}
 .panel .all{grid-column:1/-1;font-weight:600}
-.panel input{width:auto;height:auto;accent-color:var(--ink)}
-.problem{color:var(--bad);margin:10px 0 0}
-#recent{margin-top:14px;font-size:13px}
+.panel input[type=checkbox]{accent-color:var(--ink)}
+.problem{color:var(--bad);margin:8px 0 0}
 
-#notice{margin-top:40px;max-width:52ch}
-#notice strong{display:block;font-size:19px;font-weight:600;letter-spacing:-.01em;margin-bottom:4px}
-#notice p{margin:0 0 14px;color:var(--soft)}
+#notice{margin-top:20px;max-width:56ch;color:var(--soft)}
+#notice strong{color:var(--ink);font-weight:600}
+#notice p{margin:0}
 
-#progress{margin-top:32px;padding-top:20px;border-top:1px solid var(--line)}
-.headline{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:36px}
-.headline strong{font-size:17px;font-weight:600;letter-spacing:-.01em}
-progress{appearance:none;display:block;width:100%;height:3px;border:0;margin:12px 0;background:var(--line);border-radius:2px;overflow:hidden}
+/* One strip that never changes height, so results below it stay put. */
+#progress{margin-top:16px}
+.strip{display:flex;align-items:center;gap:4px 18px;min-height:40px;font-size:14px;color:var(--soft)}
+#lead{color:var(--ink);font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.running #lead{width:200px}
+#stats{display:flex;gap:18px;white-space:nowrap}
+#stats .warn{color:var(--warn);font-weight:500}
+.strip .row{margin-left:auto;flex-wrap:nowrap}
+progress{appearance:none;display:block;width:100%;height:2px;border:0;background:var(--line);overflow:hidden}
 progress::-webkit-progress-bar{background:var(--line)}
 progress::-webkit-progress-value{background:var(--ink);transition:width .4s}
 progress::-moz-progress-bar{background:var(--ink)}
-.stats{display:flex;flex-wrap:wrap;gap:4px 20px;color:var(--soft);font-size:14px}
-.stats b{color:var(--ink);font-weight:600}
-.more{margin-top:12px;font-size:14px}
-.more summary{cursor:pointer;color:var(--soft);width:max-content;max-width:100%}
-.more summary:hover{color:var(--ink)}
-#areas{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 24px}
+.short{display:none}
+#progress.complete progress{opacity:0}
+#details{font-size:14px;padding:16px 0 20px;border-bottom:1px solid var(--line)}
+#details h3{font-size:14px;font-weight:600;margin:20px 0 6px}
+#details p,#details ul{margin:0}
+#affected{padding-left:18px}
+#areas{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 24px}
 #areas li{display:flex;align-items:center;gap:8px;min-height:26px}
 #areas li span:last-child{margin-left:auto;color:var(--soft);font-size:13px}
 #areas .pending{color:var(--soft)}
-.searching .dot{background:var(--focus);animation:pulse 1.2s infinite}
-@keyframes pulse{50%{opacity:.3}}
+.searching .dot{background:var(--focus)}
 .pending .dot{background:none;box-shadow:inset 0 0 0 1px var(--soft)}
-#issues{margin-top:18px;padding-left:12px;border-left:2px solid var(--warn)}
-#issues ul{margin:8px 0;padding-left:18px}
-#issues pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace;color:var(--soft);max-height:220px;overflow:auto;margin:8px 0 0}
+#technical{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace;color:var(--soft);max-height:200px;overflow:auto;margin:0}
 
-#results{margin-top:40px}
-h2{font-size:17px;font-weight:600;letter-spacing:-.01em;margin:0}
-.tools{margin:12px 0 24px;font-size:14px}
-.tools input{width:210px}
-.tools select{padding-right:6px}
-.toggle[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.end{margin-left:auto}
-.group{margin:28px 0 12px;font-size:14px;font-weight:600}
-.group:first-child{margin-top:0}
+#results{margin-top:20px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;margin-bottom:14px}
+h2{font-size:20px;font-weight:650;letter-spacing:-.015em;line-height:1.25;margin:0}
+.bar .row{flex-wrap:nowrap;gap:2px;font-size:14px}
+#sift .panel{left:auto;right:0;width:280px;display:grid;gap:12px;overflow:visible;max-height:none}
+#sift .panel label{display:grid;gap:4px;font-size:13px;color:var(--soft)}
+#sift .field{width:100%;font-size:14px;color:var(--ink);background:var(--surface)}
+.group{margin:28px 0 12px;font-size:15px;font-weight:600}
+section:first-child>.group{margin-top:0}
 .items{list-style:none;margin:0;padding:0}
-.grid .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:28px 20px}
-.grid .plate{display:flex;align-items:center;justify-content:center;width:100%;height:62px;font-size:37px;border-radius:7px;padding:0 24px}
+.item{display:grid;align-items:center;min-width:0}
+.where{grid-area:where;font-weight:600;overflow-wrap:anywhere;min-width:0}
+.price{grid-area:price;font-weight:600;white-space:nowrap}
+.time{grid-area:time;color:var(--soft);font-size:13px}
+.time.stale{color:var(--warn)}
+.actions{grid-area:actions;display:flex;align-items:center;gap:2px}
+.item .plate{grid-area:plate}
+.grid .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(222px,1fr));gap:30px 20px}
+.grid .item{grid-template:"plate plate plate" "where where price" "time actions actions" / auto 1fr auto;align-content:start;column-gap:10px}
+.grid .actions{justify-self:end}
+.grid .plate{display:flex;align-items:center;justify-content:center;width:100%;height:64px;font-size:39px;border-radius:7px;padding:0 24px;margin-bottom:10px}
 .grid .plate.long{font-size:24px}
-.grid .about{margin-top:10px}
-.grid .actions{margin:4px 0 0 -7px}
-.about{min-width:0}
-.where{font-weight:500;overflow-wrap:anywhere}
-.state{display:flex;align-items:center;gap:6px;color:var(--soft);font-size:13px;flex-wrap:wrap}
-.state .yes{color:var(--ok);font-weight:500}
-.actions{display:flex;align-items:center;gap:2px}
-.icon{width:34px;height:34px;border-radius:7px;display:grid;place-items:center;color:var(--soft)}
+.grid .where,.grid .price{align-self:start}
+.icon{width:32px;height:32px;border-radius:7px;display:grid;place-items:center;color:var(--soft)}
 .icon:hover{background:var(--hover);color:var(--ink)}
 .icon[aria-pressed=true]{color:var(--ink)}
 .icon[aria-pressed=true] svg{fill:currentColor}
-.icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
-.actions .link{font-size:13px;padding:7px;text-decoration:none}
-.list li{display:grid;grid-template-columns:190px 1fr auto;align-items:center;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}
+.actions .btn{height:28px;padding:0 10px;font-size:13px;margin-left:4px}
+.list .item{grid-template:"plate where price time actions" / 200px 1fr 70px 130px auto;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}
 .list .plate{justify-self:start;font-size:23px;padding:8px 26px}
 .list .plate.long{font-size:19px}
-.empty{color:var(--soft);max-width:52ch}
-.empty strong{display:block;color:var(--ink);font-weight:600}
+.empty{color:var(--soft);max-width:56ch;margin:0}
 
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:22px;width:min(420px,calc(100vw - 32px))}
-dialog::backdrop{background:#0007}
+dialog::backdrop{background:#0008}
 dialog .plate{font-size:41px;padding:11px 32px}
+dialog .plate.long{font-size:28px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:14px 0}
 dt{color:var(--soft)}dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:8px;padding:9px 14px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .15s}
 #toast.on{opacity:1}
-footer{margin-top:64px;color:var(--soft);font-size:13px}
+footer{margin-top:56px;color:var(--soft);font-size:13px}
+@media (max-width:760px){
+  .strip{flex-wrap:wrap;position:relative;padding-right:150px;align-content:center;min-height:52px}
+  .strip .row{position:absolute;right:0;top:9px}
+  #lead,.running #lead{width:100%}
+  #stats{gap:0 12px;font-size:13px;white-space:normal;flex-wrap:wrap}
+  .list .item{grid-template:"plate plate" "where price" "time actions" / 1fr auto;gap:2px 10px;padding:12px 0}
+  .list .plate{margin-bottom:6px}
+  .list .price,.list .actions{justify-self:end}
+}
 @media (max-width:640px){
-  main{padding:14px 16px 64px}
-  header{margin-bottom:28px}
+  main{padding:10px 16px 56px}
+  header{margin-bottom:12px}
   kbd{display:none}
+  .wide{display:none}
+  .short{display:inline}
+  .bar{gap:6px}
+  .bar .row{gap:0}
+  .bar .btn{padding:0 7px}
+  #ask{font-size:21px;margin:18px 0 12px}
   .search{align-items:flex-end}
-  .grid .items{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 14px}
-  .grid .plate{height:48px;font-size:27px;padding:0 18px}
+  #recent{margin-left:0;flex-basis:100%}
+  .searched #recent{display:none}
+  #progress{margin-top:8px}
+  .strip{padding-right:0}
+  .strip .row{position:static;margin:0;width:auto;margin-left:auto}
+  #lead,.running #lead{width:auto;flex:1}
+  #stats{order:3;flex-basis:100%;padding-bottom:6px}
+  #results{margin-top:14px}
+  h2{font-size:18px}
+  .bar{margin-bottom:10px}
+  .grid .items{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}
+  .grid .item{grid-template:"plate plate" "where where" "price time" "actions actions" / auto 1fr}
+  .grid .actions{justify-self:stretch}
+  .grid .time{justify-self:end}
+  .grid .plate{height:50px;font-size:28px;padding:0 18px;margin-bottom:8px}
   .grid .plate.long{font-size:18px}
   .pressed::before,.pressed::after{width:5px;height:5px;margin-top:-2.5px}
   .pressed::before{left:8px}.pressed::after{right:8px}
-  .list li{grid-template-columns:1fr auto;gap:4px 10px}
-  .list .plate{grid-column:1/-1}
-  .tools input{flex:1 1 100%}
-  .end{margin-left:0}
   .icon{width:40px;height:40px}
-  .wide{display:none}
+  .grid .actions{margin-left:-11px}
+  .actions .btn{height:36px;margin-left:auto}
 }
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
@@ -163,44 +197,48 @@ footer{margin-top:64px;color:var(--soft);font-size:13px}
 </header>
 
 <form id="form" autocomplete="off">
+  <label id="ask" for="digits">Which number do you want on your plate?</label>
   <div class="search">
-    <div class="chips" id="chips"><input id="digits" inputmode="numeric" enterkeyhint="search" aria-label="Numbers to find, up to 5" aria-describedby="problem"></div>
-    <kbd id="slash">/</kbd>
+    <div class="chips" id="chips"><input id="digits" inputmode="numeric" enterkeyhint="search" aria-describedby="problem"></div>
+    <kbd id="slash" title="Press / to jump here">/</kbd>
     <button class="btn main" id="go" disabled>Search <kbd>↵</kbd></button>
   </div>
   <div class="row options">
     <details class="pop" id="picker"><summary class="btn" id="picked">All areas</summary><div class="panel" id="panel"></div></details>
-    <input id="prefix" placeholder="Any prefix" aria-label="Only search prefixes starting with" title="Only search series starting with these letters, like V or VSF">
+    <input class="field" id="prefix" placeholder="Any prefix" aria-label="Only search prefixes starting with" title="Only search series starting with these letters, like V or VSF">
     <button class="link" id="reset" type="button" hidden>Reset</button>
+    <div id="recent" hidden></div>
   </div>
   <p class="problem" id="problem" role="alert" hidden></p>
 </form>
-<div class="row" id="recent" hidden></div>
 
 <section id="notice" hidden></section>
 
 <section id="progress" aria-label="Search progress" hidden>
-  <div class="headline"><strong id="headline" role="status"></strong>
-    <div class="row"><button class="btn" id="stop" type="button">Stop</button><button class="btn" id="resume" type="button">Resume</button></div></div>
+  <div class="strip num"><span id="lead"></span><div id="stats"></div>
+    <div class="row"><button class="btn quiet" id="more" type="button" aria-expanded="false" aria-controls="details"><span class="wide">Search details</span><span class="short">Details</span></button><button class="btn" id="stop" type="button">Stop</button><button class="btn" id="resume" type="button">Resume</button></div></div>
   <progress id="bar" aria-label="Areas checked"></progress>
-  <div class="stats num" id="stats"></div>
-  <div id="issues" hidden><span id="issue"></span>
-    <details class="more"><summary>Show affected areas</summary><ul id="affected"></ul>
-      <details class="more"><summary>Technical details</summary><pre id="technical"></pre></details></details>
+  <div id="details" hidden>
+    <p id="tally" class="num"></p>
+    <div id="issues"><h3>Requires retry</h3><ul id="affected"></ul></div>
+    <h3>Areas</h3><ul id="areas"></ul>
+    <div id="raw"><h3>Technical details</h3><pre id="technical"></pre></div>
   </div>
-  <details class="more"><summary>Area by area</summary><ul id="areas"></ul></details>
 </section>
 
 <section id="results" hidden>
-  <h2 id="count"></h2>
-  <div class="row tools" id="tools">
-    <input id="filter" type="search" placeholder="Filter by prefix or area" aria-label="Filter by prefix or area">
-    <select id="number" aria-label="Searched number"></select>
-    <button class="btn toggle" id="saved" type="button">Shortlist</button>
-    <select id="sort" aria-label="Sort" class="end"><option value="found">Newest first</option><option value="plate">Plate A to Z</option><option value="area">Area A to Z</option></select>
-    <select id="group" aria-label="Group"><option value="">No groups</option><option value="number">By number</option><option value="area">By area</option></select>
-    <button class="btn" id="layout" type="button"></button>
-  </div>
+  <div class="bar"><h2 id="count" role="status"></h2>
+    <div class="row" id="tools">
+      <button class="btn quiet" id="saved" type="button"></button>
+      <details class="pop" id="sift"><summary class="btn quiet" id="sifted">Filter and sort</summary><div class="panel">
+        <label>Prefix or area<input class="field" id="filter" type="search" placeholder="VSF, Johor, Sabah"></label>
+        <label id="numbers">Searched number<select class="field" id="number"></select></label>
+        <label>Sort<select class="field" id="sort"><option value="found">In the order found</option><option value="plate">Plate, A to Z</option><option value="area">Area, A to Z</option></select></label>
+        <label>Group<select class="field" id="group"><option value="">No groups</option><option value="number">By number</option><option value="area">By area</option></select></label>
+      </div></details>
+      <button class="icon" id="layout" type="button"></button>
+    </div></div>
+  <p class="empty" id="empty"></p>
   <div id="list"></div>
 </section>
 
@@ -236,6 +274,8 @@ function when(seconds) {
 const ICONS = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   save: '<path d="M6 4h12v16l-6-4.5L6 20z"/>',
+  list: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  grid: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
 };
 
 let app = null, down = false;
@@ -270,7 +310,7 @@ function drawForm() {
       onclick: () => { draft.numbers = draft.numbers.filter(x => x !== n); problem(''); drawForm(); $('digits').focus(); },
     })));
   }
-  $('digits').placeholder = draft.numbers.length ? (draft.numbers.length < 5 ? 'Add another' : '') : 'Numbers, like 88 or 1234';
+  $('digits').placeholder = draft.numbers.length ? (draft.numbers.length < 5 ? 'Add another' : '') : 'Type a number, like 88 or 1234';
   const only = draft.areas;
   $('picked').textContent = !only.length ? 'All areas' : only.length === 1 ? nice(only[0]) : `${only.length} areas`;
   if ($('prefix').value.toUpperCase() !== draft.prefix) $('prefix').value = draft.prefix;
@@ -322,9 +362,9 @@ $('digits').onkeydown = e => {
 };
 $('prefix').oninput = () => { draft.prefix = $('prefix').value.trim().toUpperCase(); save('draft', draft); $('reset').hidden = !draft.areas.length && !draft.prefix; };
 $('reset').onclick = () => { draft.areas = []; draft.prefix = ''; $('prefix').value = ''; drawForm(); };
-document.addEventListener('click', e => { if (e.target.isConnected && !$('picker').contains(e.target)) $('picker').open = false; });
+document.addEventListener('click', e => { if (e.target.isConnected) document.querySelectorAll('.pop[open]').forEach(p => { if (!p.contains(e.target)) p.open = false; }); });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && $('picker').open) { $('picker').open = false; $('picked').focus(); }
+  if (e.key === 'Escape') document.querySelectorAll('.pop[open]').forEach(p => { p.open = false; p.firstElementChild.focus(); });
   if (e.key === '/' && !e.metaKey && !e.ctrlKey && !/INPUT|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $('digits').focus(); }
 });
 
@@ -373,85 +413,86 @@ $('resume').onclick = () => {
 
 // ---- status ------------------------------------------------------------
 
+function setText(id, text) { if ($(id).textContent !== text) $(id).textContent = text; }
+
 function draw() {
   const state = down ? 'down' : app.state, s = app?.search;
-  const running = !down && s?.running, resuming = !down && app.resuming;
+  const running = !down && s?.running, resuming = !down && app.resuming, searched = !!s?.numbers.length;
   const [tone, label] = running ? ['ok', 'mySIKAP connected'] : resuming && state !== 'ready' ? ['warn', 'Session expired'] : {
     down: ['bad', 'App stopped'], offline: ['', 'Not connected'], login: ['warn', 'Waiting for login'],
     opening: ['warn', 'Connecting'], ready: ['ok', 'mySIKAP connected'], expired: ['warn', 'Session expired'],
   }[state];
   $('dot').className = 'dot ' + tone;
-  if ($('session').textContent !== label) $('session').textContent = label;
+  setText('session', label);
   $('login').hidden = !['offline', 'expired'].includes(state);
   $('go').disabled = state !== 'ready' || running;
-  drawNotice(state, resuming, s);
-  $('progress').hidden = !s?.numbers.length;
-  if (s?.numbers.length) drawProgress(s, running, state);
+  document.body.classList.toggle('searched', searched);
+  drawNotice(running ? 'running' : state, resuming, searched);
+  $('progress').hidden = !searched;
+  if (searched) drawProgress(s, running, state, resuming);
   drawResults(s, running);
 }
 
 let noticed = '';
-function drawNotice(state, resuming, s) {
+function drawNotice(state, resuming, searched) {
   const [title, text] =
-    state === 'down' ? ['Plate Finder has stopped', 'Start it again with "make run" in its folder. This page reconnects by itself.'] :
-    resuming && state === 'offline' ? ['Your session expired', 'The login window closed. Press Connect and log in, and the search continues where it stopped.'] :
-    resuming && state !== 'ready' ? ['Your session expired', 'Log in again in the mySIKAP window. The search then continues where it stopped.'] :
-    state === 'offline' ? ['Connect to mySIKAP', `${app.note ? app.note + ' ' : ''}Press Connect, then log in in the Chrome window that opens.`] :
-    state === 'login' ? ['Finish logging in', 'In the mySIKAP window, type the CAPTCHA and log in. This page updates by itself.'] :
-    state === 'opening' && !s.running ? ['Opening the plate search', app.note || 'This takes a few seconds.'] :
-    state === 'ready' && !s.numbers.length ? ['Ready to search', 'Enter up to five numbers. A search of every area takes several minutes, and matches appear as they are found.'] : [];
+    state === 'down' ? ['Plate Finder has stopped.', 'Start it again with "make run" in its folder. This page reconnects by itself.'] :
+    resuming && state === 'offline' ? ['The login window closed.', 'Press Connect and log in to continue the search.'] :
+    resuming && ['login', 'opening', 'expired'].includes(state) ? ['Log in again in the mySIKAP window.', 'The search then continues where it stopped.'] :
+    state === 'offline' ? ['Connect to mySIKAP to search.', `${app.note ? app.note + ' ' : ''}Press Connect, then log in in the Chrome window that opens.`] :
+    state === 'login' ? ['Finish logging in.', 'Use the mySIKAP window that opened. This page updates by itself.'] :
+    state === 'opening' ? ['Opening the plate search.', app.note || 'This takes a few seconds.'] :
+    state === 'ready' && !searched ? ['', 'Enter up to five numbers. Matches appear as soon as they are found.'] : [];
   if (noticed === String([title, text])) return;
   noticed = String([title, text]);
-  $('notice').hidden = !title;
-  if (title) $('notice').replaceChildren(h('strong', {}, title), h('p', {}, text));
+  $('notice').hidden = !text;
+  if (text) $('notice').replaceChildren(h('p', {}, title ? h('strong', {}, title + ' ') : null, text));
 }
 
-let progressed = '';
-function drawProgress(s, running, state) {
+let detailed = '';
+function drawProgress(s, running, state, resuming) {
   const count = state => s.areas.filter(a => a.state === state).length;
   const pending = count('pending'), retry = count('retry'), done = count('done'), total = s.areas_total;
-  const headline = running ? (app.stopping ? 'Stopping after this check' : `Searching ${total - pending} of ${total} registration areas`) :
-    s.complete ? `Checked ${total === 1 ? nice(s.areas[0].name) : `all ${total} registration areas`}` :
-    app.resuming ? `Paused at ${done + retry} of ${total} registration areas` :
-    pending ? `Stopped at ${done + retry} of ${total} registration areas` : `Checked ${done} of ${total} registration areas`;
-  if ($('headline').textContent !== headline) $('headline').textContent = headline;
-  $('stop').hidden = !running; $('stop').disabled = app.stopping;
-  $('resume').hidden = running || s.complete || state !== 'ready';
-  $('resume').textContent = pending ? 'Resume' : 'Retry failed checks';
-  $('bar').max = total || 1; $('bar').value = done + retry;
-  $('bar').hidden = s.complete;
-
-  const stat = (value, label) => h('span', {}, h('b', {}, value), ' ' + label);
+  const broke = s.error && !resuming && !running;
+  // Every number here counts areas that gave a full answer, so it only ever goes up, also while retrying.
+  const checked = `${done} of ${many(total, 'area')} checked`;
+  const finished = !running && !pending;
+  $('progress').className = running ? 'running' : s.complete ? 'complete' : '';
+  setText('lead', running ? (app.stopping ? 'Stopping' : s.current ? `Checking ${nice(s.current)}` : 'Starting') :
+    s.complete ? `Checked ${total === 1 ? nice(s.areas[0].name) : `all ${total} areas`}` :
+    finished ? 'Finished' : resuming ? 'Session expired' : broke ? 'Search interrupted' : 'Stopped');
   $('stats').replaceChildren(...[
-    running && s.current ? h('span', {}, 'Currently checking: ', h('b', {}, nice(s.current))) : null,
-    stat(s.found.length, s.found.length === 1 ? 'match' : 'matches'),
-    stat(s.unavailable, 'confirmed unavailable'),
-    running || !s.complete ? stat(done, done === 1 ? 'area checked' : 'areas checked') : null,
-    pending ? stat(pending, 'not checked yet') : null,
-    retry ? stat(retry, retry === 1 ? 'area to retry' : 'areas to retry') : null,
-    stat(clock(s.elapsed), 'elapsed'),
-  ].filter(Boolean));
+    s.complete ? null : checked, finished ? null : `${s.found.length} ${s.found.length === 1 ? 'match' : 'matches'}`, clock(s.elapsed),
+  ].filter(Boolean).map(text => h('span', {}, text)),
+    ...(retry ? [h('span', { className: 'warn' }, `${many(retry, 'area')} ${retry === 1 ? 'requires' : 'require'} retry`)] : []));
+  $('stop').hidden = !running; $('stop').disabled = !!app.stopping;
+  $('resume').hidden = running || s.complete || state !== 'ready';
+  setText('resume', pending ? 'Resume' : 'Retry');
+  $('bar').max = total || 1; $('bar').value = done;
 
-  const key = JSON.stringify([s.areas, s.unknown, s.error]);
-  if (key === progressed) return;
-  progressed = key;
-  const LABEL = { pending: 'Pending', searching: 'Searching', done: 'Completed', retry: 'Requires retry' };
+  const key = JSON.stringify([s.areas, s.unknown, s.error, s.unavailable]);
+  if (key === detailed) return;
+  detailed = key;
+  const LABEL = { pending: 'Not reached', searching: 'Checking', done: 'Checked', retry: 'Requires retry' };
   const TONE = { done: 'ok', retry: 'warn', searching: '', pending: '' };
+  const series = s.areas.reduce((n, a) => n + a.series_done, 0);
+  $('tally').textContent = `Areas: ${done} checked, ${retry} to retry, ${pending} not reached. Series opened: ${series}. ` +
+    `mySIKAP answered "not available" ${s.unavailable} ${s.unavailable === 1 ? 'time' : 'times'}; a series shared by two areas is asked in both.`;
+  const failed = [...new Set(s.unknown.map(u => u.area))];
+  $('issues').hidden = !failed.length;
+  $('affected').replaceChildren(...failed.map(area => {
+    const plates = s.unknown.filter(u => u.area === area);
+    return h('li', {}, `${nice(area)}: ${plates.some(u => !u.plate) ? 'its series list could not be read' : plates.map(u => u.plate).join(', ')}`);
+  }));
   $('areas').replaceChildren(...s.areas.map(a => h('li', { className: a.state },
     h('span', { className: 'dot ' + TONE[a.state] }), nice(a.name),
     h('span', { className: 'num' }, a.state === 'searching' && a.series_total ? `${a.series_done} of ${a.series_total} series` : LABEL[a.state]))));
-
-  // A logout has its own notice, so only other failures are shown as errors here.
-  const failed = [...new Set(s.unknown.map(u => u.area))];
-  const broke = s.error && !s.error.includes('logged you out');
-  $('issues').hidden = !failed.length && !broke;
-  $('issue').textContent = failed.length ? `${many(failed.length, 'registration area')} could not be verified.` : 'The search stopped because of a problem.';
-  $('affected').replaceChildren(...failed.map(area => {
-    const plates = s.unknown.filter(u => u.area === area);
-    return h('li', {}, `${place([area])}: ${plates.some(u => !u.plate) ? 'nothing could be checked' : `${many(plates.length, 'check')} without a clear answer`}`);
-  }));
-  $('technical').textContent = [broke ? s.error : '', ...s.unknown.map(u => `${u.area} | ${u.plate || '(all series)'} | ${u.why}`)].filter(Boolean).join('\n');
+  const raw = [s.error, ...s.unknown.map(u => `${u.area} | ${u.plate || '(all series)'} | ${u.why}`)].filter(Boolean).join('\n');
+  $('raw').hidden = !raw;
+  $('technical').textContent = raw;
 }
+
+$('more').onclick = () => { $('details').hidden = !$('details').hidden; $('more').ariaExpanded = String(!$('details').hidden); };
 
 // ---- results -----------------------------------------------------------
 
@@ -464,11 +505,15 @@ async function copy(plate) {
   try { await navigator.clipboard.writeText(plate); toast(`Copied ${plate}`); } catch { toast('Your browser blocked copying'); }
 }
 
+const price = r => 'RM' + r.price.replace(/\.00$/, '');
+const pressed = r => h('span', { className: 'plate pressed' + (r.plate.length > 8 ? ' long' : '') }, r.plate);
+const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+
 function buy(r) {
   const facts = [['Category', 'Nombor Pendaftaran Semasa'], ['Area', place(r.areas)], ['Series', r.prefix], ['Number', r.number],
-    ...(r.suffix ? [['Suffix', r.suffix]] : []), ['Price', `RM${r.price} when checked at ${when(r.checked_at)}`]];
+    ...(r.suffix ? [['Suffix', r.suffix]] : []), ['Price', `${price(r)} when checked at ${when(r.checked_at)}`]];
   $('buy').replaceChildren(
-    h('span', { className: 'plate pressed' }, r.plate),
+    pressed(r),
     h('p', {}, 'On mySIKAP, open Kenderaan, then Tempahan No. Pendaftaran, and choose:'),
     h('dl', {}, ...facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('p', { className: 'soft' }, "This plate isn't reserved. Logging in to mySIKAP in another window may end the session this app is using."),
@@ -480,30 +525,36 @@ function buy(r) {
 
 function item(r, current) {
   const kept = shortlist.some(x => x.plate === r.plate);
-  const icon = (name, label, props) => { const b = h('button', { type: 'button', className: 'icon', ariaLabel: label, title: label, ...props }); b.dataset.key = name + r.plate; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`; return b; };
-  return h('li', {},
-    h('span', { className: 'plate pressed' + (r.plate.length > 8 ? ' long' : '') }, r.plate),
-    h('div', { className: 'about' },
-      h('div', { className: 'where' }, place(r.areas)),
-      h('div', { className: 'state num' }, h('span', { className: current ? 'yes' : '' }, current ? 'Available' : 'Was available'), `RM${r.price}`, h('span', {}, `Checked ${when(r.checked_at)}`))),
+  const icon = (name, label, props) => { const b = h('button', { type: 'button', className: 'icon', ariaLabel: `${label} ${r.plate}`, title: label, ...props }); b.dataset.key = name + r.plate; b.innerHTML = svg(name); return b; };
+  return h('li', { className: 'item' },
+    pressed(r),
+    h('span', { className: 'where' }, place(r.areas)),
+    h('span', { className: 'price num' }, price(r)),
+    h('span', { className: 'time num' + (current ? '' : ' stale') }, `${current ? 'Checked' : 'Was available'} ${when(r.checked_at)}`),
     h('div', { className: 'actions' },
-      icon('copy', `Copy ${r.plate}`, { onclick: () => copy(r.plate) }),
-      icon('save', kept ? `Remove ${r.plate} from shortlist` : `Shortlist ${r.plate}`, {
+      icon('copy', 'Copy', { onclick: () => copy(r.plate) }),
+      icon('save', kept ? 'Remove from shortlist' : 'Add to shortlist', {
         ariaPressed: String(kept),
         onclick: () => {
           shortlist = kept ? shortlist.filter(x => x.plate !== r.plate) : [...shortlist, r];
           save('shortlist', shortlist); toast(kept ? 'Removed from shortlist' : 'Added to shortlist'); draw();
         },
       }),
-      h('button', { type: 'button', className: 'link', ariaLabel: `Buy ${r.plate} on mySIKAP`, onclick: () => buy(r) }, 'Buy', h('span', { className: 'wide' }, ' on mySIKAP'))));
+      h('button', { type: 'button', className: 'btn', ariaLabel: `Buy ${r.plate} on mySIKAP`, title: 'How to buy it on mySIKAP', onclick: () => buy(r) }, 'Buy')));
 }
 
-let drawn = '';
+// Put these nodes in the parent without touching the ones already in place, so a
+// new match never interrupts a click, hover or focus on an existing plate.
+function arrange(parent, nodes) {
+  nodes.forEach((node, i) => { if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] || null); });
+  while (parent.children.length > nodes.length) parent.lastChild.remove();
+}
+
+let drawn = '', shown = [], items = new Map(), sections = new Map();
 function drawResults(s, running) {
-  const found = s?.found || [];
-  $('results').hidden = !s?.numbers.length && !shortlist.length;
-  if (!s?.numbers.length && shortlist.length) filter.saved = true;
-  const focused = document.activeElement?.dataset?.key;
+  const found = s?.found || [], searched = !!s?.numbers.length;
+  $('results').hidden = !searched && !shortlist.length;
+  if (!searched && shortlist.length) filter.saved = true;
   const key = JSON.stringify([found, shortlist, filter, view, running, s?.complete, s?.numbers, s?.areas.map(a => a.state)]);
   if (key === drawn) return;
   drawn = key;
@@ -513,44 +564,68 @@ function drawResults(s, running) {
   const numbers = [...new Set(all.map(r => r.number))].sort((a, b) => a - b);
   if (filter.number && !numbers.includes(filter.number)) filter.number = '';
   const q = filter.text.trim().toUpperCase();
-  let rows = all.filter(r => (!filter.number || r.number === filter.number) &&
+  const rows = all.filter(r => (!filter.number || r.number === filter.number) &&
     (!q || r.prefix.startsWith(q) || r.areas.some(a => a.includes(q) || stateOf(a).includes(q))));
-  rows = view.sort === 'found' ? rows.sort((a, b) => b.checked_at - a.checked_at) :
-    rows.sort((a, b) => (view.sort === 'area' ? a.areas[0].localeCompare(b.areas[0]) : 0) || a.plate.localeCompare(b.plate, 'en', { numeric: true }));
+  if (view.sort !== 'found') {
+    if ($('list').matches(':hover, :focus-within')) {
+      // Someone is using the list: keep its order, add new plates at the end, and sort once they leave.
+      const spot = r => { const i = shown.indexOf(r.plate); return i < 0 ? Infinity : i; };
+      rows.sort((a, b) => spot(a) - spot(b) || 0);
+      drawn = '';
+    } else {
+      rows.sort((a, b) => (view.sort === 'area' ? a.areas[0].localeCompare(b.areas[0]) : 0) || a.plate.localeCompare(b.plate, 'en', { numeric: true }));
+    }
+  }
+  shown = rows.map(r => r.plate);
 
-  $('count').textContent = filter.saved ? `${many(shortlist.length, 'shortlisted plate')}` :
-    found.length ? `${many(found.length, 'plate')} available${running ? ' so far' : ''}` : running ? 'No matches found yet' : 'No matching plates';
+  const filtering = !!q || !!filter.number;
+  const wanted = s?.numbers.length > 1 ? `${s.numbers.slice(0, -1).join(', ')} or ${s.numbers.at(-1)}` : s?.numbers[0];
+  setText('count', filtering ? `${rows.length} of ${many(all.length, 'plate')}` :
+    filter.saved ? many(shortlist.length, 'shortlisted plate') :
+    found.length ? `${many(found.length, 'plate')} available` : s.complete ? `No plates available for ${wanted}` : 'No matches found yet');
   $('tools').hidden = !found.length && !shortlist.length;
-  $('number').hidden = numbers.length < 2;
+  $('numbers').hidden = numbers.length < 2;
   $('number').replaceChildren(h('option', { value: '' }, 'All numbers'), ...numbers.map(n => h('option', { value: n }, n)));
   $('number').value = filter.number;
-  $('saved').textContent = `Shortlist ${shortlist.length || ''}`; $('saved').ariaPressed = String(filter.saved);
-  $('saved').hidden = !shortlist.length && !filter.saved;
   $('sort').value = view.sort; $('group').value = view.group;
-  $('layout').textContent = view.layout === 'grid' ? 'List view' : 'Grid view';
+  setText('sifted', filtering ? 'Filtered' : 'Filter and sort');
+  $('saved').innerHTML = svg('save'); $('saved').append(h('span', { className: 'num' }, shortlist.length));
+  $('saved').title = $('saved').ariaLabel = filter.saved ? 'Show all matches' : `Show shortlist (${shortlist.length})`;
+  $('saved').ariaPressed = String(filter.saved);
+  $('saved').hidden = !shortlist.length && !filter.saved || !searched;
+  $('layout').innerHTML = svg(view.layout === 'grid' ? 'list' : 'grid');
+  $('layout').title = $('layout').ariaLabel = view.layout === 'grid' ? 'Show as list' : 'Show as grid';
 
-  $('list').className = view.layout;
-  if (!rows.length) {
-    const retry = s?.areas.filter(a => a.state === 'retry').length, pending = s?.areas.filter(a => a.state === 'pending').length;
-    const [title, text] = all.length ? ['Nothing matches these filters', 'Clear the filter to see every plate.'] :
-      filter.saved ? ['Your shortlist is empty', 'Bookmark a plate to keep it here.'] :
-      running ? ['', 'Matches appear here as each area is checked.'] :
-      pending || retry ? ['', `Nothing found in the areas checked so far. ${many(pending + retry, 'area')} still ${pending + retry === 1 ? "hasn't" : "haven't"} been fully checked.`] :
-      ['', `mySIKAP has no plates on offer for ${s.numbers.join(', ')}${s.only.length || s.prefixes.length ? ' with these filters' : ' in any area'}. Try another number.`];
-    return $('list').replaceChildren(h('p', { className: 'empty' }, title ? h('strong', {}, title) : null, text));
-  }
+  const unsure = s?.areas.filter(a => a.state !== 'done').length;
+  $('empty').hidden = rows.length > 0;
+  $('empty').replaceChildren(...(rows.length ? [] :
+    filtering ? ['Nothing matches this filter. ', h('button', { type: 'button', className: 'link', onclick: clearFilter }, 'Clear filter')] :
+    filter.saved ? ['Bookmark a plate to keep it here.'] :
+    running ? ['Plates appear here as soon as they are found.'] :
+    unsure ? [`${many(unsure, 'area')} still ${unsure === 1 ? "hasn't" : "haven't"} given a full answer.`] :
+    [`mySIKAP isn't offering ${s.numbers.length > 1 ? 'them' : 'it'} ${s.only.length || s.prefixes.length ? 'with these filters' : 'in any area'} right now. Try another number.`]));
+
+  const focused = document.activeElement?.dataset?.key;
+  const node = r => {
+    const mark = JSON.stringify([r, !!fresh(r), shortlist.some(x => x.plate === r.plate)]);
+    if (items.get(r.plate)?.mark !== mark) items.set(r.plate, { mark, el: item(r, !!fresh(r)) });
+    return items.get(r.plate).el;
+  };
   const groups = new Map();
   for (const r of rows) {
     const name = view.group === 'number' ? r.number : view.group === 'area' ? place(r.areas) : '';
     groups.set(name, [...(groups.get(name) || []), r]);
   }
-  $('list').replaceChildren(...[...groups].flatMap(([name, items]) => [
-    name ? h('h3', { className: 'group num' }, `${name} `, h('span', { className: 'soft' }, items.length)) : null,
-    h('ul', { className: 'items' }, ...items.map(r => item(r, !!fresh(r)))),
-  ]).filter(Boolean));
-  if (focused) [...$('list').querySelectorAll('button')].find(b => b.dataset.key === focused)?.focus();
+  $('list').className = view.layout;
+  arrange($('list'), [...groups].map(([name, list]) => {
+    if (!sections.has(name)) sections.set(name, h('section', {}, h('h3', { className: 'group num', hidden: !name }, name), h('ul', { className: 'items' })));
+    arrange(sections.get(name).lastChild, list.map(node));
+    return sections.get(name);
+  }));
+  if (focused && document.activeElement?.dataset?.key !== focused) [...$('list').querySelectorAll('button')].find(b => b.dataset.key === focused)?.focus();
 }
 
+function clearFilter() { filter.text = filter.number = $('filter').value = ''; draw(); }
 $('filter').oninput = () => { filter.text = $('filter').value; draw(); };
 $('number').onchange = () => { filter.number = $('number').value; draw(); };
 $('saved').onclick = () => { filter.saved = !filter.saved; draw(); };
