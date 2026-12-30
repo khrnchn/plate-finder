@@ -32,6 +32,7 @@ SEARCH_LIMIT_PER_IP_WINDOW = int(os.environ.get("SEARCH_LIMIT_PER_IP_WINDOW", "6
 SEARCH_LIMIT_GLOBAL = int(os.environ.get("SEARCH_LIMIT_GLOBAL", "60"))
 SEARCH_LIMIT_GLOBAL_WINDOW = int(os.environ.get("SEARCH_LIMIT_GLOBAL_WINDOW", "3600"))
 SESSION_COOKIE = "pf_sid"
+SESSION_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 
 
@@ -558,13 +559,14 @@ async def only_this_app(request: Request, call_next):
         # Links opened from chat apps arrive as cross-site GETs; only block state-changing calls.
         if request.method not in ("GET", "HEAD") or request.url.path == "/plates":
             return JSONResponse({"detail": "Open the app directly."}, status_code=403)
-    sid = request.cookies.get(SESSION_COOKIE, "")
-    new_session = not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", sid)
+    header_sid = request.headers.get("x-plate-session", "")
+    sid = header_sid if SESSION_ID.fullmatch(header_sid) else request.cookies.get(SESSION_COOKIE, "")
+    new_session = not SESSION_ID.fullmatch(sid)
     if new_session:
         sid = secrets.token_urlsafe(24)
     request.state.sid = sid
     response = await call_next(request)
-    if new_session:
+    if new_session and not SESSION_ID.fullmatch(header_sid):
         secure = request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
         response.set_cookie(
             SESSION_COOKIE, sid, max_age=30 * 86400, httponly=True, samesite="lax", secure=secure

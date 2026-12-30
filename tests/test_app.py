@@ -92,9 +92,15 @@ async def main():
         other = await browser.new_context()
         other_page = await other.new_page()
         await other_page.goto("http://127.0.0.1:8902/")
-        status = await other_page.evaluate("fetch('/api/status').then(r => r.json())")
+        other_sid = await other_page.evaluate("JSON.parse(localStorage.getItem('sid'))")
+        mine_sid = await ui.evaluate("JSON.parse(localStorage.getItem('sid'))")
+        status = await other_page.evaluate(
+            "sid => fetch('/api/status', { headers: { 'X-Plate-Session': sid } }).then(r => r.json())", other_sid
+        )
         assert status["search"]["numbers"] == [] and status["search"]["found"] == [], status
-        mine = await ui.evaluate("fetch('/api/status').then(r => r.json())")
+        mine = await ui.evaluate(
+            "sid => fetch('/api/status', { headers: { 'X-Plate-Session': sid } }).then(r => r.json())", mine_sid
+        )
         assert mine["search"]["numbers"] == ["1234", "5678"] and mine["search"]["found"], mine
         await other.close()
         print("ok  searches are isolated per browser")
