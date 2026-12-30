@@ -1,0 +1,58 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-boxcompute
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pull and restart on BoxCompute
+        env:
+          BOXCOMPUTE_API_KEY: ${{ secrets.BOXCOMPUTE_API_KEY }}
+          BOXCOMPUTE_SANDBOX_ID: ${{ secrets.BOXCOMPUTE_SANDBOX_ID }}
+        run: |
+          set -euo pipefail
+          payload=$(python3 - <<'PY'
+          import json
+          cmd = (
+              "set -e; cd /workspace/plate-finder; "
+              "runuser -u platefinder -- git pull -q --ff-only; "
+              "systemctl restart plate-finder; "
+              "for i in $(seq 1 30); do "
+              "  if curl -fsS http://127.0.0.1:8000/api/status >/tmp/plate-status.json; then break; fi; "
+              "  sleep 2; "
+              "done; "
+              "python3 -c 'import json; d=json.load(open(\"/tmp/plate-status.json\")); "
+              "print(\"state\", d[\"state\"], \"areas\", len(d[\"areas\"]), \"note\", d[\"note\"]); "
+              "assert d[\"state\"] == \"ready\"'"
+          )
+          print(json.dumps({"argv": ["bash", "-lc", cmd], "cwd": "/workspace", "timeoutSeconds": 90}))
+          PY
+          )
+          response=$(mktemp)
+          code=$(curl -sS --max-time 120 -o "$response" -w '%{http_code}' \
+            -X POST "https://api.boxcompute.ai/api/v2/sandboxes/${BOXCOMPUTE_SANDBOX_ID}/execute" \
+            -H "Authorization: Bearer ${BOXCOMPUTE_API_KEY}" \
+            -H 'Content-Type: application/json' \
+            -d "$payload")
+          python3 - "$response" "$code" <<'PY'
+          import json, sys
+          body = json.load(open(sys.argv[1]))
+          code = int(sys.argv[2])
+          if code < 200 or code >= 300:
+              print("BoxCompute API error:", code, body)
+              sys.exit(1)
+          result = body.get("result", {})
+          print(result.get("stdout", ""))
+          if result.get("stderr"):
+              print(result["stderr"], file=sys.stderr)
+          if result.get("exitCode") != 0:
+              sys.exit(result.get("exitCode") or 1)
+          PY
