@@ -150,6 +150,14 @@ async def main():
             assert (await ui.request.get(f"http://127.0.0.1:8902/plates?digits={bad}")).status == 422
         r = await ui.request.get("http://127.0.0.1:8902/plates?digits=1", headers={"sec-fetch-site": "cross-site"})
         assert r.status == 403
+        r = await ui.request.get("http://127.0.0.1:8902/", headers={"sec-fetch-site": "cross-site"})
+        assert r.status == 200
+        r = await ui.request.post(
+            "http://127.0.0.1:8902/api/search",
+            headers={"sec-fetch-site": "cross-site"},
+            data={"digits": "1234", "areas": [], "prefixes": []},
+        )
+        assert r.status == 403
         print("ok  GET /plates works, rejects bad input and other websites")
 
         form = finder.client.form

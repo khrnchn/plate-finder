@@ -496,7 +496,9 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 async def only_this_app(request: Request, call_next):
     """Other websites open in your browser must not be able to drive this app."""
     if request.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
-        return JSONResponse({"detail": "Open the app directly."}, status_code=403)
+        # Links opened from chat apps arrive as cross-site GETs; only block state-changing calls.
+        if request.method not in ("GET", "HEAD") or request.url.path == "/plates":
+            return JSONResponse({"detail": "Open the app directly."}, status_code=403)
     return await call_next(request)
 
 
