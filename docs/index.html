@@ -20,6 +20,10 @@ a{color:var(--go)}
 .plates li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--soft);font-size:15px}
 .plates b{display:block;background:#111;color:#fff;border-radius:6px;text-align:center;font:700 32px/1 "Arial Narrow",Arial,sans-serif;letter-spacing:.05em;padding:14px 6px;margin-bottom:10px;white-space:nowrap}
 pre{background:#111;color:#fff;border-radius:10px;padding:16px 20px;overflow-x:auto;font-size:15px}
+.prompt-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:48px 0 12px}
+.prompt-head h2{margin:0}
+button{font:600 15px system-ui,sans-serif;border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:6px;padding:10px 16px;cursor:pointer}
+#prompt{white-space:pre-wrap;overflow-wrap:anywhere}
 footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:var(--soft);font-size:15px}
 </style>
 </head>
@@ -44,10 +48,38 @@ cd plate-finder
 make run</code></pre>
 <p>Open <code>http://127.0.0.1:8000</code>, log in to JPJ in the window that appears, then search.</p>
 
+<div class="prompt-head"><h2>Or ask your AI agent</h2><button id="copy" type="button" aria-live="polite">Copy prompt</button></div>
+<p>Paste this into an agent that can run commands on your computer, such as Claude Code or Codex. Put your own numbers in the first line.</p>
+<pre id="prompt" tabindex="0">Find available Malaysian car plates for these numbers: 2972, 8454
+
+Use https://github.com/khrnchn/plate-finder on this computer.
+
+1. Clone the repo if it isn't here yet, and read README.md. It needs Python 3.10 or newer and Google Chrome.
+2. Run `make setup`, then keep `make run` going in the background.
+3. Ask me to open http://127.0.0.1:8000, press "Log in to JPJ", then solve the CAPTCHA and log in myself. Never ask for my IC number or password in chat, and don't read my .env file.
+4. Check http://127.0.0.1:8000/api/status every few seconds until "state" is "ready".
+5. Run `curl "http://127.0.0.1:8000/plates?digits=2972,8454"` with my numbers, up to 5 at a time. Add `&amp;area=johor` for one area only. A nationwide search takes several minutes, so allow a long timeout and run one search at a time.
+6. Show me a table of plate, area and price. If "complete" is false, tell me what is in "error" and "unknown". Don't call those plates unavailable.
+
+Only search. Don't book or pay for anything, and don't shorten the pause between searches. I'll buy the plate myself on mySIKAP.</pre>
+
 <h2>It only searches</h2>
 <p>It never books or pays. You solve the CAPTCHA and log in yourself, and buy the plate yourself on mySIKAP.</p>
 
 <footer>Unofficial personal project, not affiliated with JPJ. This page collects nothing.</footer>
 </main>
+<script>
+const copy = document.getElementById('copy'), prompt = document.getElementById('prompt');
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(prompt.textContent);
+    copy.textContent = 'Copied';
+  } catch {
+    getSelection().selectAllChildren(prompt);
+    copy.textContent = 'Selected, now copy it';
+  }
+  setTimeout(() => copy.textContent = 'Copy prompt', 2000);
+};
+</script>
 </body>
 </html>
