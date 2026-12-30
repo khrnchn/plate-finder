@@ -46,6 +46,8 @@ retrying["search"]["areas"][5].update(state="searching")
 
 STATES = {
     "offline": (snapshot("offline", numbers=()), ["Not connected", "Connect to mySIKAP to search."]),
+    "offline-hosted": (snapshot("offline", numbers=(), auto_login=True, note="JPJ login failed."),
+                       ["Not connected", "Connect to mySIKAP to search.", "JPJ login failed. Press Connect to reconnect."]),
     "login": (snapshot("login", numbers=()), ["Waiting for login", "Finish logging in."]),
     "idle": (snapshot(numbers=()), ["mySIKAP connected", "Which number do you want on your plate?", "Enter up to five numbers."]),
     "searching-empty": (snapshot(done=5, running=True), ["Checking Kedah", "5 of 32 areas checked", "0 matches", "No matches found yet"]),
@@ -59,6 +61,12 @@ STATES = {
     "partial-empty": (snapshot(done=32, retry=("KEDAH",)), ["No matches found yet", "1 area still hasn't given a full answer.", "1 area requires retry"]),
     "expired": (snapshot("login", done=12, found=FOUND[:2], error="JPJ logged you out before the search finished.", resuming=True),
                 ["Session expired", "Log in again in the mySIKAP window.", "12 of 32 areas checked"]),
+    "expired-hosted": (snapshot("login", done=12, found=FOUND[:2], error="JPJ logged you out before the search finished.",
+                                resuming=True, auto_login=True),
+                       ["Reconnecting", "Reconnecting to mySIKAP.", "Your search continues where it stopped."]),
+    "expired-hosted-offline": (snapshot("offline", done=12, found=FOUND[:2], error="JPJ logged you out before the search finished.",
+                                        resuming=True, auto_login=True, note="JPJ login failed."),
+                               ["Session expired", "JPJ login failed. Press Connect to reconnect and continue the search."]),
     "broke": (snapshot(done=12, error="The search stopped early: boom"), ["Search interrupted", "Resume"]),
 }
 

@@ -445,7 +445,8 @@ function draw() {
   const state = down ? 'down' : app.state, s = app?.search;
   const running = !down && s?.running, queued = !down && s?.queued, busy = running || queued;
   const resuming = !down && app.resuming, searched = !!s?.numbers.length;
-  const [tone, label] = queued ? ['warn', 'Waiting to search'] : running ? ['ok', 'mySIKAP connected'] : resuming && state !== 'ready' ? ['warn', 'Session expired'] : {
+  const auto = !down && !!app?.auto_login;
+  const [tone, label] = queued ? ['warn', 'Waiting to search'] : running ? ['ok', 'mySIKAP connected'] : resuming && state !== 'ready' ? ['warn', auto && ['login', 'opening'].includes(state) ? 'Reconnecting' : 'Session expired'] : {
     down: ['bad', 'App stopped'], offline: ['', 'Not connected'], login: ['warn', 'Waiting for login'],
     opening: ['warn', 'Connecting'], ready: ['ok', 'mySIKAP connected'], expired: ['warn', 'Session expired'],
   }[state];
@@ -465,10 +466,10 @@ function drawNotice(state, resuming, searched) {
   const [title, text] =
     state === 'down' ? ['Plate Finder has stopped.', 'Start it again with "make run" in its folder. This page reconnects by itself.'] :
     state === 'queued' ? ['Waiting for another search to finish.', 'Yours starts automatically when the current search ends.'] :
-    resuming && state === 'offline' ? ['The login window closed.', 'Press Connect and log in to continue the search.'] :
-    resuming && ['login', 'opening', 'expired'].includes(state) ? ['Log in again in the mySIKAP window.', 'The search then continues where it stopped.'] :
-    state === 'offline' ? ['Connect to mySIKAP to search.', `${app.note ? app.note + ' ' : ''}Press Connect, then log in in the Chrome window that opens.`] :
-    state === 'login' ? ['Finish logging in.', 'Use the mySIKAP window that opened. This page updates by itself.'] :
+    resuming && state === 'offline' ? ['The session expired.', app.auto_login ? `${app.note ? app.note + ' ' : ''}Press Connect to reconnect and continue the search.` : 'Press Connect and log in to continue the search.'] :
+    resuming && ['login', 'opening'].includes(state) ? ['Reconnecting to mySIKAP.', app.auto_login ? 'Your search continues where it stopped.' : 'Log in again in the mySIKAP window. The search then continues where it stopped.'] :
+    state === 'offline' ? ['Connect to mySIKAP to search.', app.auto_login ? `${app.note ? app.note + ' ' : ''}Press Connect to reconnect.` : `${app.note ? app.note + ' ' : ''}Press Connect, then log in in the Chrome window that opens.`] :
+    state === 'login' ? (app.auto_login ? ['Connecting to mySIKAP.', 'This page updates by itself.'] : ['Finish logging in.', 'Use the mySIKAP window that opened. This page updates by itself.']) :
     state === 'opening' ? ['Opening the plate search.', app.note || 'This takes a few seconds.'] :
     state === 'ready' && !searched ? ['', 'Enter up to five numbers. Matches appear as soon as they are found.'] : [];
   if (noticed === String([title, text])) return;

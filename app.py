@@ -626,6 +626,7 @@ def snapshot(sid: str) -> dict:
     mine = finder.search_owner == sid
     return {
         "state": finder.state, "note": finder.note, "areas": finder.areas,
+        "auto_login": HEADLESS,
         "resuming": bool(mine and finder.resume_on_login),
         "stopping": bool(mine and finder.stop and running),
         "search": {
