@@ -160,6 +160,17 @@ async def main():
         assert r.status == 403
         print("ok  GET /plates works, rejects bad input and other websites")
 
+        finder_app.SEARCH_LIMIT_PER_IP = 1
+        finder.search_starts_by_ip["127.0.0.1"] = finder_app.deque([time.monotonic()])
+        r = await ui.request.post(
+            "http://127.0.0.1:8902/api/search",
+            data={"digits": "1234", "areas": [], "prefixes": []},
+        )
+        assert r.status == 429
+        finder_app.SEARCH_LIMIT_PER_IP = 10
+        finder.search_starts_by_ip.pop("127.0.0.1", None)
+        print("ok  search rate limit rejects bursts")
+
         form = finder.client.form
         book = next(u for u, label in form.buttons.items() if label == "Seterusnya")
         try:

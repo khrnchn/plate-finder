@@ -4,6 +4,7 @@ import asyncio
 import os
 import re
 import time
+from collections import deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -25,6 +26,10 @@ HEADLESS = os.environ.get("HEADLESS") == "1"  # only for the tests
 PAUSE = float(os.environ.get("PAUSE", "0.5"))  # seconds between searches: be nice to JPJ
 LOGIN_MINUTES = 10
 CAPTCHA_ATTEMPTS = 6
+SEARCH_LIMIT_PER_IP = int(os.environ.get("SEARCH_LIMIT_PER_IP", "10"))
+SEARCH_LIMIT_PER_IP_WINDOW = int(os.environ.get("SEARCH_LIMIT_PER_IP_WINDOW", "600"))
+SEARCH_LIMIT_GLOBAL = int(os.environ.get("SEARCH_LIMIT_GLOBAL", "60"))
+SEARCH_LIMIT_GLOBAL_WINDOW = int(os.environ.get("SEARCH_LIMIT_GLOBAL_WINDOW", "3600"))
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 
 
@@ -91,6 +96,8 @@ class Finder:
         self._login_tried = False
         self.areas: list[str] = []
         self.search = self._new_search([], [], [])
+        self.search_starts = deque()
+        self.search_starts_by_ip: dict[str, deque] = {}
 
     @staticmethod
     def _new_search(numbers, only, prefixes):
@@ -337,7 +344,28 @@ class Finder:
                     raise
                 await asyncio.sleep(1.5)
 
-    def start(self, numbers: list[str], only: list[str], prefixes: list[str], resume: bool):
+    def _check_search_rate(self, client_ip: str):
+        if not client_ip:
+            return
+        now = time.monotonic()
+        ip_starts = self.search_starts_by_ip.setdefault(client_ip, deque())
+        for starts, window in (
+            (self.search_starts, SEARCH_LIMIT_GLOBAL_WINDOW),
+            (ip_starts, SEARCH_LIMIT_PER_IP_WINDOW),
+        ):
+            while starts and starts[0] <= now - window:
+                starts.popleft()
+        if len(self.search_starts) >= SEARCH_LIMIT_GLOBAL or len(ip_starts) >= SEARCH_LIMIT_PER_IP:
+            raise HTTPException(429, "Too many searches. Please wait a bit and try again.")
+        self.search_starts.append(now)
+        ip_starts.append(now)
+        if len(self.search_starts_by_ip) > 200:
+            cutoff = now - SEARCH_LIMIT_PER_IP_WINDOW
+            for ip, starts in list(self.search_starts_by_ip.items()):
+                if ip != client_ip and (not starts or starts[-1] <= cutoff):
+                    del self.search_starts_by_ip[ip]
+
+    def start(self, numbers: list[str], only: list[str], prefixes: list[str], resume: bool, client_ip: str = ""):
         if self.job and not self.job.done():
             raise HTTPException(409, "A search is already running.")
         if self.state != "ready":
@@ -347,7 +375,9 @@ class Finder:
             raise HTTPException(422, "JPJ has no area called " + ", ".join(missing) + ".")
         old = self.search
         same = (old["numbers"], old["only"], old["prefixes"]) == (numbers, only, prefixes)
-        if not (resume and same and not old["complete"]):
+        new = not (resume and same and not old["complete"])
+        if new:
+            self._check_search_rate(client_ip)
             self.search = self._new_search(numbers, only, prefixes)
             self.search["areas"] = [
                 {"name": name, "state": "pending", "checked": 0, "series_done": 0, "series_total": 0}
@@ -542,17 +572,30 @@ async def status():
     return snapshot()
 
 
+def client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    return (
+        request.headers.get("cf-connecting-ip")
+        or forwarded.split(",")[0].strip()
+        or (request.client.host if request.client else "")
+    )
+
+
 @app.post("/api/login")
 async def login():
     if finder.search["running"]:
         raise HTTPException(409, "A search is running.")
+    if finder.state == "ready" and not finder.resume_on_login:
+        return {"ok": True}
     finder.connect()
     return {"ok": True}
 
 
 @app.post("/api/search")
-async def start_search(body: SearchBody):
-    finder.start(parse_numbers(body.digits), body.areas, parse_prefixes(body.prefixes), body.resume)
+async def start_search(request: Request, body: SearchBody):
+    finder.start(
+        parse_numbers(body.digits), body.areas, parse_prefixes(body.prefixes), body.resume, client_ip(request)
+    )
     return snapshot()
 
 
@@ -563,10 +606,10 @@ async def stop_search():
 
 
 @app.get("/plates")
-async def plates(digits: str, area: str = "", prefix: str = ""):
+async def plates(request: Request, digits: str, area: str = "", prefix: str = ""):
     """Search and wait for the answer. Nationwide takes a few minutes."""
     areas = [a.strip().upper() for a in area.split(",") if a.strip()]
-    finder.start(parse_numbers(digits), areas, parse_prefixes(prefix.split(",")), resume=False)
+    finder.start(parse_numbers(digits), areas, parse_prefixes(prefix.split(",")), resume=False, client_ip=client_ip(request))
     await asyncio.shield(finder.job)
     return finder.search
 
