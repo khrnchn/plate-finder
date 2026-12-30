@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plate finder</title>
+<meta name="description" content="Search available Malaysian car plates by number, in every state, from your own computer.">
+<style>
+:root{--road:#e9ebe6;--ink:#1b1d1b;--soft:#5d635c;--line:#c6cbc1;--panel:#f7f8f5;--go:#0b6b3a;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--road);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:56px 20px 64px}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.1;margin:0 0 14px;text-wrap:balance}
+h2{font-size:21px;margin:48px 0 12px}
+p{margin:0 0 14px;max-width:62ch}
+a{color:var(--go)}
+.button{display:inline-block;margin-top:10px;background:var(--go);color:#fff;font-weight:600;text-decoration:none;border-radius:6px;padding:12px 20px}
+:focus-visible{outline:3px solid #2f7fd1;outline-offset:2px}
+.plates{list-style:none;margin:0;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.plates li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--soft);font-size:15px}
+.plates b{display:block;background:#111;color:#fff;border-radius:6px;text-align:center;font:700 32px/1 "Arial Narrow",Arial,sans-serif;letter-spacing:.05em;padding:14px 6px;margin-bottom:10px;white-space:nowrap}
+pre{background:#111;color:#fff;border-radius:10px;padding:16px 20px;overflow-x:auto;font-size:15px}
+footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:var(--soft);font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<h1>Find your plate number in every state</h1>
+<p>Enter up to five numbers. Plate finder checks each current JPJ series and lists the plates still available at a fixed price.</p>
+<a class="button" href="https://github.com/khrnchn/plate-finder">Get it on GitHub</a>
+
+<h2>What results look like</h2>
+<p>Made-up examples for 2972 and 8454, not live availability.</p>
+<ul class="plates">
+  <li><b>VSF 2972</b>Kuala Lumpur</li>
+  <li><b>DFU 2972</b>Kelantan</li>
+  <li><b>QMX 8454</b>Mukah / Sibu</li>
+</ul>
+
+<h2>Run it on your computer</h2>
+<p>Searching needs your own mySIKAP login, so it runs locally and not on this page. You need Python 3.10 or newer and Google Chrome.</p>
+<pre><code>git clone https://github.com/khrnchn/plate-finder.git
+cd plate-finder
+make run</code></pre>
+<p>Open <code>http://127.0.0.1:8000</code>, log in to JPJ in the window that appears, then search.</p>
+
+<h2>It only searches</h2>
+<p>It never books or pays. You solve the CAPTCHA and log in yourself, and buy the plate yourself on mySIKAP.</p>
+
+<footer>Unofficial personal project, not affiliated with JPJ. This page collects nothing.</footer>
+</main>
+</body>
+</html>
