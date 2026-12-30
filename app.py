@@ -24,7 +24,7 @@ PORT = int(os.environ.get("PORT", "8000"))
 HEADLESS = os.environ.get("HEADLESS") == "1"  # only for the tests
 PAUSE = float(os.environ.get("PAUSE", "0.5"))  # seconds between searches: be nice to JPJ
 LOGIN_MINUTES = 10
-CAPTCHA_ATTEMPTS = 4
+CAPTCHA_ATTEMPTS = 6
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 
 
@@ -203,7 +203,7 @@ class Finder:
             captcha_input = (await self.page.evaluate_handle(FIND_INPUT_JS, "inputCaptchaId")).as_element()
             if not captcha_input:
                 return
-            if not code:
+            if not code or len(code) != 5 or not code.isalnum():
                 await self._refresh_captcha(src)
                 continue
             await self._type_into(captcha_input, code)
@@ -215,8 +215,7 @@ class Finder:
                 if HEADLESS:
                     raise RuntimeError("JPJ login failed (check JPJ_ID and JPJ_PASSWORD).")
                 return  # wrong ID or password, or something else: leave it for the person
-            await self._dismiss_modal()
-            await self._wait_new_captcha(src)
+            await self._refresh_captcha(src)
         if HEADLESS:
             raise RuntimeError("JPJ login failed after retrying the CAPTCHA.")
 
