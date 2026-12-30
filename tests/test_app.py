@@ -16,7 +16,7 @@ from playwright.async_api import async_playwright  # noqa: E402
 import app as finder_app  # noqa: E402
 import fake_jpj  # noqa: E402
 
-WANT = {"VSF 2972", "VSF 8454", "DFU 2972", "JL 8454 J", "QMX 8454"}
+WANT = {"VSF 1234", "VSF 5678", "DFU 1234", "JL 5678 J", "QMX 5678"}
 finder, fake = finder_app.finder, fake_jpj.state
 
 
@@ -66,7 +66,7 @@ async def main():
         print("ok  the page's idle timer can't end the session")
 
         await ui.wait_for_function("!document.querySelector('#go').disabled")
-        await ui.fill("#digits", "2972, 8454")
+        await ui.fill("#digits", "1234, 5678")
         await ui.click("#go")
         await until(lambda: finder.search["complete"])
         s = finder.search
@@ -84,15 +84,15 @@ async def main():
         print("ok  the page shows and filters results")
 
         fake["stale_at"] = fake["posts"] + 20
-        await ui.fill("#digits", "8454")
+        await ui.fill("#digits", "5678")
         await ui.click("#go")
-        await until(lambda: finder.search["numbers"] == ["8454"] and not finder.search["running"])
+        await until(lambda: finder.search["numbers"] == ["5678"] and not finder.search["running"])
         assert finder.search["complete"], finder.search
-        assert {r["plate"] for r in finder.search["found"]} == {w for w in WANT if "8454" in w}
+        assert {r["plate"] for r in finder.search["found"]} == {w for w in WANT if "5678" in w}
         print("ok  recovers when ids go stale mid-search")
 
         fake["expire_at"] = fake["posts"] + 45
-        await ui.fill("#digits", "2972 8454")
+        await ui.fill("#digits", "1234 5678")
         await ui.click("#go")
         await until(lambda: finder.state == "expired" and not finder.search["running"])
         assert not finder.search["complete"] and finder.search["found"] and "logged you out" in finder.search["error"]
@@ -105,8 +105,8 @@ async def main():
         assert len(finder.search["found"]) == len(WANT)
         print(f"ok  a logout is reported as incomplete, and Continue finishes it ({partial} answers kept)")
 
-        r = await ui.request.get("http://127.0.0.1:8902/plates?digits=2972&area=kelantan", timeout=60000)
-        assert [x["plate"] for x in (await r.json())["found"]] == ["DFU 2972"]
+        r = await ui.request.get("http://127.0.0.1:8902/plates?digits=1234&area=kelantan", timeout=60000)
+        assert [x["plate"] for x in (await r.json())["found"]] == ["DFU 1234"]
         for bad in ("", "12345", "abc", "0"):
             assert (await ui.request.get(f"http://127.0.0.1:8902/plates?digits={bad}")).status == 422
         r = await ui.request.get("http://127.0.0.1:8902/plates?digits=1", headers={"sec-fetch-site": "cross-site"})

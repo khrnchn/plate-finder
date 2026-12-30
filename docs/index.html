@@ -34,11 +34,11 @@ footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:v
 <a class="button" href="https://github.com/khrnchn/plate-finder">Get it on GitHub</a>
 
 <h2>What results look like</h2>
-<p>Made-up examples for 2972 and 8454, not live availability.</p>
+<p>Made-up examples for 1234 and 5678, not live availability.</p>
 <ul class="plates">
-  <li><b>VSF 2972</b>Kuala Lumpur</li>
-  <li><b>DFU 2972</b>Kelantan</li>
-  <li><b>QMX 8454</b>Mukah / Sibu</li>
+  <li><b>VSF 1234</b>Kuala Lumpur</li>
+  <li><b>DFU 1234</b>Kelantan</li>
+  <li><b>QMX 5678</b>Mukah / Sibu</li>
 </ul>
 
 <h2>Run it on your computer</h2>
@@ -49,16 +49,16 @@ make run</code></pre>
 <p>Open <code>http://127.0.0.1:8000</code>, log in to JPJ in the window that appears, then search.</p>
 
 <div class="prompt-head"><h2>Or ask your AI agent</h2><button id="copy" type="button" aria-live="polite">Copy prompt</button></div>
-<p>Paste this into an agent that can run commands on your computer, such as Claude Code or Codex. Put your own numbers in the first line.</p>
-<pre id="prompt" tabindex="0">Find available Malaysian car plates for these numbers: 2972, 8454
+<p>Paste this into an agent that can run commands on your computer, such as Claude Code or Codex. Replace [YOUR NUMBERS] with up to five numbers.</p>
+<pre id="prompt" tabindex="0">Find available Malaysian car plates for these numbers: [YOUR NUMBERS]
 
-Use https://github.com/khrnchn/plate-finder on this computer.
+If I haven't filled in the numbers, ask me for them first. Use https://github.com/khrnchn/plate-finder on this computer.
 
 1. Clone the repo if it isn't here yet, and read README.md. It needs Python 3.10 or newer and Google Chrome.
 2. Run `make setup`, then keep `make run` going in the background.
 3. Ask me to open http://127.0.0.1:8000, press "Log in to JPJ", then solve the CAPTCHA and log in myself. Never ask for my IC number or password in chat, and don't read my .env file.
 4. Check http://127.0.0.1:8000/api/status every few seconds until "state" is "ready".
-5. Run `curl "http://127.0.0.1:8000/plates?digits=2972,8454"` with my numbers, up to 5 at a time. Add `&amp;area=johor` for one area only. A nationwide search takes several minutes, so allow a long timeout and run one search at a time.
+5. Run `curl "http://127.0.0.1:8000/plates?digits=NUMBERS"`, with my numbers separated by commas, up to 5 at a time. Add `&amp;area=johor` for one area only. A nationwide search takes several minutes, so allow a long timeout and run one search at a time.
 6. Show me a table of plate, area and price. If "complete" is false, tell me what is in "error" and "unknown". Don't call those plates unavailable.
 
 Only search. Don't book or pay for anything, and don't shorten the pause between searches. I'll buy the plate myself on mySIKAP.</pre>

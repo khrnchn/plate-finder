@@ -28,8 +28,8 @@ If JPJ logs you out, log in again and press **Continue**. It keeps the answers i
 ## API
 
 ```bash
-curl "http://127.0.0.1:8000/plates?digits=2972,8454"
-curl "http://127.0.0.1:8000/plates?digits=2972&area=johor"
+curl "http://127.0.0.1:8000/plates?digits=1234,5678"
+curl "http://127.0.0.1:8000/plates?digits=1234&area=johor"
 ```
 
 It replies when the search ends. `complete: false` means some plates weren't checked: see `error` and `unknown`.
