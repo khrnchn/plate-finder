@@ -1,9 +1,11 @@
+PYTHON ?= python3.14
+
 .PHONY: setup run test
 
 setup: .venv/.installed .env
 
 .venv/.installed: requirements.txt
-	python3 -m venv .venv
+	$(PYTHON) -m venv .venv
 	.venv/bin/pip install -r requirements.txt
 	touch $@
 
@@ -18,3 +20,4 @@ run: setup
 test: .venv/.installed
 	.venv/bin/playwright install chromium
 	.venv/bin/python -u tests/test_app.py
+	.venv/bin/python -u tests/test_ui.py

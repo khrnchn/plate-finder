@@ -16,7 +16,7 @@ from playwright.async_api import async_playwright  # noqa: E402
 import app as finder_app  # noqa: E402
 import fake_jpj  # noqa: E402
 
-WANT = {"VSF 1234", "VSF 5678", "DFU 1234", "JL 5678 J", "QMX 5678"}
+WANT = {"VSF 1234", "VSF 5678", "DFU 1234", "JL 5678 J", "QMX 5678", "MALAYSIA 1234"}
 finder, fake = finder_app.finder, fake_jpj.state
 
 
@@ -34,10 +34,16 @@ async def until(check, seconds=40):
 
 async def main():
     finder_app.read_env = lambda: {"JPJ_ID": "test-id", "JPJ_PASSWORD": "test-pass"}
+    calls = {"n": 0}
+
+    def read_captcha(_data):
+        calls["n"] += 1
+        return "WRONG" if calls["n"] == 1 else fake_jpj.state["captcha"]
+
+    finder_app.captcha.solve = read_captcha
     serve(fake_jpj.app, 8901)
     serve(finder_app.app, 8902)
     await asyncio.sleep(1)
-    shots = os.environ.get("SHOTS")
 
     async with async_playwright() as p:
         browser = await p.chromium.launch()
@@ -47,51 +53,86 @@ async def main():
         await ui.goto("http://127.0.0.1:8902/")
         assert await ui.locator("#go").is_disabled()
 
+        async def look_for(*numbers):
+            while await ui.locator("#chips .plate button").count():
+                await ui.locator("#chips .plate button").first.click()
+            await ui.fill("#digits", ", ".join(numbers))
+            await ui.wait_for_function("!document.querySelector('#go').disabled")
+            before = finder.search
+            await ui.press("#digits", "Enter")
+            await until(lambda: finder.search is not before)
+            assert finder.search["numbers"] == list(numbers)
+
         async def log_in():
-            await until(lambda: finder.state == "login" and finder.page and "login" in finder.page.url)
-            loop = finder.page._impl_obj._loop
-            await asyncio.sleep(1.5)
-            filled = asyncio.run_coroutine_threadsafe(
-                finder.page.eval_on_selector_all("input:not([type=radio])", "all => all.map(e => e.value)"), loop)
-            assert await asyncio.wrap_future(filled) == ["test-id", "test-pass", ""], "prefill"
-            asyncio.run_coroutine_threadsafe(finder.page.click("#in"), loop)  # stands in for the person
             await until(lambda: finder.state == "ready")
 
         await log_in()
-        print("ok  opens the login window by itself, fills ID and password, leaves the CAPTCHA to the person, then opens the form")
+        assert fake["captcha_seq"] == 1
+        print("ok  auto-fills ID and password, reads the CAPTCHA, retries a wrong guess, then opens the form")
         await asyncio.sleep(6)
         assert fake["logged_in"], "the page's idle timer still reached the server"
         print("ok  the page's idle timer can't end the session")
 
         await ui.wait_for_function("!document.querySelector('#go').disabled")
-        await ui.fill("#digits", "1234, 5678")
-        await ui.click("#go")
+        await look_for("1234", "5678")
         await until(lambda: finder.search["complete"])
         s = finder.search
         assert {r["plate"] for r in s["found"]} == WANT and not s["unknown"], s
+        assert (s["checked"], s["unavailable"]) == (14, 7), s  # JL alone is closed, VSG is closed for both numbers
         assert next(r for r in s["found"] if r["prefix"] == "QMX")["areas"] == ["MUKAH", "SIBU"]
         print("ok  finds exactly the right plates, merges shared series")
-        await ui.wait_for_function("document.querySelectorAll('#list li').length === 5")
-        if shots:
-            await ui.screenshot(path=shots + "/wide.png", full_page=True)
-            await ui.set_viewport_size({"width": 390, "height": 844})
-            await ui.screenshot(path=shots + "/phone.png", full_page=True)
+        await ui.wait_for_function("document.querySelectorAll('#list li').length === 6")
         await ui.fill("#filter", "johor")
         assert await ui.locator("#list li").count() == 1
         await ui.fill("#filter", "")
         print("ok  the page shows and filters results")
 
         fake["stale_at"] = fake["posts"] + 20
-        await ui.fill("#digits", "5678")
-        await ui.click("#go")
-        await until(lambda: finder.search["numbers"] == ["5678"] and not finder.search["running"])
+        await look_for("5678")
+        await until(lambda: not finder.search["running"])
         assert finder.search["complete"], finder.search
         assert {r["plate"] for r in finder.search["found"]} == {w for w in WANT if "5678" in w}
         print("ok  recovers when ids go stale mid-search")
 
+        fake["broken"] = "KELANTAN"
+        await look_for("1234")
+        await until(lambda: not finder.search["running"])
+        s = finder.search
+        assert not s["complete"] and [a["name"] for a in s["areas"] if a["state"] == "retry"] == ["KELANTAN"], s
+        assert s["unknown"] == [{"area": "KELANTAN", "plate": "DFU 1234", "why": "Ralat sistem"}], s
+        await ui.get_by_text("1 registration area could not be verified.").wait_for()
+        fake["broken"], before = "", fake["posts"]
+        await ui.get_by_role("button", name="Retry failed checks").click()
+        await until(lambda: finder.search["complete"])
+        assert {r["plate"] for r in s["found"]} == {w for w in WANT if "1234" in w} and not s["unknown"], s
+        assert fake["posts"] - before < 25, "retry went over finished areas again"
+        print("ok  an unclear answer is never called unavailable, and Retry only redoes that area")
+
+        finder_app.PAUSE = 0.3
+        await look_for("1234", "5678")
+        await until(lambda: finder.search["areas_done"] == 2)
+        await ui.click("#stop")
+        await until(lambda: not finder.search["running"])
+        s = finder.search
+        assert not s["complete"] and s["areas"][-1]["state"] == "pending" and not s["unknown"], s
+        finder_app.PAUSE = 0
+        await ui.get_by_role("button", name="Resume").click()
+        await until(lambda: finder.search["complete"])
+        assert {r["plate"] for r in s["found"]} == WANT and (s["checked"], s["unavailable"]) == (14, 7), s
+        print("ok  Stop keeps the answers and Resume finishes the rest, counting nothing twice")
+
+        await ui.click("#picked")
+        await ui.get_by_label("All Sarawak").check()
+        await ui.fill("#prefix", "q")
+        await look_for("5678")
+        await until(lambda: finder.search["complete"])
+        s = finder.search
+        assert (s["only"], s["prefixes"], s["checked"]) == (["MUKAH", "SIBU"], ["Q"], 2), s
+        await ui.click("#reset")
+        print("ok  area and prefix filters limit what is searched")
+
         fake["expire_at"] = fake["posts"] + 45
-        await ui.fill("#digits", "1234 5678")
-        await ui.click("#go")
+        await look_for("1234", "5678")
         await until(lambda: finder.resume_on_login and not finder.search["running"])
         assert not finder.search["complete"] and finder.search["found"] and "logged you out" in finder.search["error"]
         partial = finder.search["checked"]

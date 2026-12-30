@@ -3,133 +3,562 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Plate finder</title>
+<title>Plate Finder</title>
 <style>
-:root{--road:#e9ebe6;--ink:#1b1d1b;--soft:#5d635c;--line:#c6cbc1;--panel:#f7f8f5;--go:#0b6b3a;--warn:#8a4b00;color-scheme:light}
+:root{color-scheme:light dark;--bg:#fbfbfa;--surface:#fff;--ink:#171716;--soft:#666662;--line:#e2e2de;--hover:#f0f0ed;
+  --ok:#15783a;--warn:#8f5400;--bad:#b42318;--focus:#2f6fdb;--plate-edge:#111}
+@media (prefers-color-scheme:dark){:root{--bg:#111112;--surface:#19191b;--ink:#ececea;--soft:#9c9c97;--line:#2c2c2f;--hover:#232326;
+  --ok:#57c97e;--warn:#e5ab52;--bad:#ff8379;--focus:#7aa7f7;--plate-edge:#4a4a4e}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--road);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:1040px;margin:0 auto;padding:32px 20px 64px}
-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:28px}
-h1{font-size:20px;margin:0}
-.session{display:flex;align-items:center;gap:12px;color:var(--soft)}
-button{font:600 15px system-ui,sans-serif;border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:6px;padding:10px 16px;cursor:pointer}
-button.main{background:var(--go);border-color:var(--go);color:#fff}
-button:disabled{opacity:.45;cursor:not-allowed}
-:focus-visible{outline:3px solid #2f7fd1;outline-offset:2px}
-form{display:flex;gap:12px;align-items:stretch;flex-wrap:wrap}
-.entry{flex:1 1 320px;background:#111;border-radius:10px;padding:8px 20px;box-shadow:inset 0 0 0 3px #111,inset 0 0 0 4px #555}
-.entry label{display:block;color:#b9beb6;font-size:14px}
-.entry input{width:100%;background:none;border:0;color:#fff;font:700 44px/1.15 "Arial Narrow",Arial,sans-serif;letter-spacing:.06em;outline:none}
-.entry:focus-within{outline:3px solid #2f7fd1;outline-offset:2px}
-.entry input::placeholder{color:#686d66}
-form .main{font-size:18px;padding:0 28px;min-height:56px}
 [hidden]{display:none!important}
-.msg{margin:16px 0 0;padding:12px 16px;border-radius:6px;background:var(--panel);border:1px solid var(--line)}
-.msg.warn{border-color:var(--warn);color:var(--warn)}
-.progress{margin-top:20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-progress{flex:1 1 200px;height:10px;accent-color:var(--go)}
-.tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:32px 0 14px}
-h2{font-size:18px;margin:0}
-.tools input{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);width:min(100%,260px)}
-ul{list-style:none;margin:0;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
-li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
-.plate{background:#111;color:#fff;border-radius:6px;text-align:center;font:700 32px/1 "Arial Narrow",Arial,sans-serif;letter-spacing:.05em;padding:14px 6px;white-space:nowrap}
-.where{margin-top:10px;font-size:15px;overflow-wrap:anywhere}
-.price{color:var(--soft);font-size:15px}
-footer{margin-top:36px;color:var(--soft);font-size:15px;max-width:64ch}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1000px;margin:0 auto;padding:20px 20px 72px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:7px;background:var(--surface);font-weight:500;white-space:nowrap;text-decoration:none;color:var(--ink)}
+.btn:hover{background:var(--hover)}
+.btn.main{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.link{color:var(--soft);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+.link:hover{color:var(--ink)}
+.soft{color:var(--soft)}
+.num{font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+.plate{display:inline-block;background:#0c0c0d;color:#fff;border-radius:5px;box-shadow:inset 0 0 0 1px var(--plate-edge);font:700 19px/1 "Arial Narrow","Liberation Sans Narrow",Arial,sans-serif;letter-spacing:.05em;word-spacing:.18em;padding:7px 9px;white-space:nowrap}
+/* The pressed plate: raised rim, embossed characters, a bolt at each end. */
+.pressed{position:relative;background:linear-gradient(#1d1d1f,#0a0a0b 45%,#0a0a0b);
+  box-shadow:0 0 0 1px var(--plate-edge),inset 0 0 0 2px #0a0a0b,inset 0 0 0 3.5px #56565a,inset 0 1px 0 4px #000,0 1px 3px #0005;
+  text-shadow:0 -1px 0 #fff,0 1px 0 #8d8d8d,0 2px 1px #000}
+.pressed::before,.pressed::after{content:"";position:absolute;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d6d6d6,#6d6d70 60%,#333)}
+.pressed::before{left:11px}.pressed::after{right:11px}
+
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:36px;margin-bottom:44px}
+h1{margin:0;font-size:0}
+h1 .plate{font-size:13px;padding:6px 8px}
+.session{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
+.session .btn{margin-left:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--soft);flex:none}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+
+.search{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px}
+.search:focus-within{border-color:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1;min-width:0;cursor:text}
+.chips .plate{display:inline-flex;align-items:center;gap:6px;padding:0 0 0 9px;height:34px}
+.chips .plate button{width:28px;height:34px;color:#b5b5b5;font:400 17px/1 system-ui}
+.chips .plate button:hover{color:#fff}
+#digits{flex:1 1 130px;min-width:110px;height:34px;padding:0 6px;border:0;outline:0;background:none;font-size:16px}
+#digits::placeholder{color:var(--soft)}
+kbd{font:500 12px/1 system-ui;border:1px solid var(--line);border-radius:4px;padding:3px 6px;color:var(--soft)}
+.main kbd{border-color:currentColor;color:inherit;opacity:.6}
+.search .btn{min-height:34px}
+.options{margin-top:10px;font-size:14px}
+.options input,.tools input,.tools select{height:34px;border:1px solid var(--line);border-radius:7px;background:var(--surface);padding:0 10px}
+#prefix{width:150px;text-transform:uppercase}
+#prefix::placeholder{text-transform:none;color:var(--soft)}
+.pop{position:relative}
+.pop summary{list-style:none;cursor:pointer}
+.pop summary::-webkit-details-marker{display:none}
+.panel{position:absolute;z-index:5;top:40px;left:0;width:min(560px,calc(100vw - 40px));max-height:min(60vh,440px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;box-shadow:0 12px 32px #0002}
+.panel fieldset{border:0;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 12px}
+.panel label{display:flex;align-items:center;gap:8px;min-height:30px}
+.panel .all{grid-column:1/-1;font-weight:600}
+.panel input{width:auto;height:auto;accent-color:var(--ink)}
+.problem{color:var(--bad);margin:10px 0 0}
+#recent{margin-top:14px;font-size:13px}
+
+#notice{margin-top:40px;max-width:52ch}
+#notice strong{display:block;font-size:19px;font-weight:600;letter-spacing:-.01em;margin-bottom:4px}
+#notice p{margin:0 0 14px;color:var(--soft)}
+
+#progress{margin-top:32px;padding-top:20px;border-top:1px solid var(--line)}
+.headline{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:36px}
+.headline strong{font-size:17px;font-weight:600;letter-spacing:-.01em}
+progress{appearance:none;display:block;width:100%;height:3px;border:0;margin:12px 0;background:var(--line);border-radius:2px;overflow:hidden}
+progress::-webkit-progress-bar{background:var(--line)}
+progress::-webkit-progress-value{background:var(--ink);transition:width .4s}
+progress::-moz-progress-bar{background:var(--ink)}
+.stats{display:flex;flex-wrap:wrap;gap:4px 20px;color:var(--soft);font-size:14px}
+.stats b{color:var(--ink);font-weight:600}
+.more{margin-top:12px;font-size:14px}
+.more summary{cursor:pointer;color:var(--soft);width:max-content;max-width:100%}
+.more summary:hover{color:var(--ink)}
+#areas{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 24px}
+#areas li{display:flex;align-items:center;gap:8px;min-height:26px}
+#areas li span:last-child{margin-left:auto;color:var(--soft);font-size:13px}
+#areas .pending{color:var(--soft)}
+.searching .dot{background:var(--focus);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.pending .dot{background:none;box-shadow:inset 0 0 0 1px var(--soft)}
+#issues{margin-top:18px;padding-left:12px;border-left:2px solid var(--warn)}
+#issues ul{margin:8px 0;padding-left:18px}
+#issues pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace;color:var(--soft);max-height:220px;overflow:auto;margin:8px 0 0}
+
+#results{margin-top:40px}
+h2{font-size:17px;font-weight:600;letter-spacing:-.01em;margin:0}
+.tools{margin:12px 0 24px;font-size:14px}
+.tools input{width:210px}
+.tools select{padding-right:6px}
+.toggle[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.end{margin-left:auto}
+.group{margin:28px 0 12px;font-size:14px;font-weight:600}
+.group:first-child{margin-top:0}
+.items{list-style:none;margin:0;padding:0}
+.grid .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:28px 20px}
+.grid .plate{display:flex;align-items:center;justify-content:center;width:100%;height:62px;font-size:37px;border-radius:7px;padding:0 24px}
+.grid .plate.long{font-size:24px}
+.grid .about{margin-top:10px}
+.grid .actions{margin:4px 0 0 -7px}
+.about{min-width:0}
+.where{font-weight:500;overflow-wrap:anywhere}
+.state{display:flex;align-items:center;gap:6px;color:var(--soft);font-size:13px;flex-wrap:wrap}
+.state .yes{color:var(--ok);font-weight:500}
+.actions{display:flex;align-items:center;gap:2px}
+.icon{width:34px;height:34px;border-radius:7px;display:grid;place-items:center;color:var(--soft)}
+.icon:hover{background:var(--hover);color:var(--ink)}
+.icon[aria-pressed=true]{color:var(--ink)}
+.icon[aria-pressed=true] svg{fill:currentColor}
+.icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.actions .link{font-size:13px;padding:7px;text-decoration:none}
+.list li{display:grid;grid-template-columns:190px 1fr auto;align-items:center;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}
+.list .plate{justify-self:start;font-size:23px;padding:8px 26px}
+.list .plate.long{font-size:19px}
+.empty{color:var(--soft);max-width:52ch}
+.empty strong{display:block;color:var(--ink);font-weight:600}
+
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:22px;width:min(420px,calc(100vw - 32px))}
+dialog::backdrop{background:#0007}
+dialog .plate{font-size:41px;padding:11px 32px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:14px 0}
+dt{color:var(--soft)}dd{margin:0;font-weight:500;overflow-wrap:anywhere}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:8px;padding:9px 14px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .15s}
+#toast.on{opacity:1}
+footer{margin-top:64px;color:var(--soft);font-size:13px}
+@media (max-width:640px){
+  main{padding:14px 16px 64px}
+  header{margin-bottom:28px}
+  kbd{display:none}
+  .search{align-items:flex-end}
+  .grid .items{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 14px}
+  .grid .plate{height:48px;font-size:27px;padding:0 18px}
+  .grid .plate.long{font-size:18px}
+  .pressed::before,.pressed::after{width:5px;height:5px;margin-top:-2.5px}
+  .pressed::before{left:8px}.pressed::after{right:8px}
+  .list li{grid-template-columns:1fr auto;gap:4px 10px}
+  .list .plate{grid-column:1/-1}
+  .tools input{flex:1 1 100%}
+  .end{margin-left:0}
+  .icon{width:40px;height:40px}
+  .wide{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <main>
 <header>
-  <h1>Plate finder</h1>
-  <div class="session"><span id="session" role="status">Connecting…</span><button id="login" type="button" hidden>Log in to JPJ</button></div>
+  <h1><span class="plate">PLATE FINDER</span></h1>
+  <div class="session"><span class="dot" id="dot"></span><span id="session" role="status">Starting</span><button class="btn" id="login" type="button" hidden>Connect</button></div>
 </header>
 
-<form id="form">
-  <div class="entry"><label for="digits">Numbers to find, up to 5</label>
-  <input id="digits" inputmode="numeric" autocomplete="off" placeholder="1234 5678" required></div>
-  <button class="main" id="go">Search</button>
-  <button id="stop" type="button" hidden>Stop</button>
-  <button id="resume" type="button" hidden>Continue</button>
+<form id="form" autocomplete="off">
+  <div class="search">
+    <div class="chips" id="chips"><input id="digits" inputmode="numeric" enterkeyhint="search" aria-label="Numbers to find, up to 5" aria-describedby="problem"></div>
+    <kbd id="slash">/</kbd>
+    <button class="btn main" id="go" disabled>Search <kbd>↵</kbd></button>
+  </div>
+  <div class="row options">
+    <details class="pop" id="picker"><summary class="btn" id="picked">All areas</summary><div class="panel" id="panel"></div></details>
+    <input id="prefix" placeholder="Any prefix" aria-label="Only search prefixes starting with" title="Only search series starting with these letters, like V or VSF">
+    <button class="link" id="reset" type="button" hidden>Reset</button>
+  </div>
+  <p class="problem" id="problem" role="alert" hidden></p>
 </form>
-<p class="msg warn" id="error" role="alert" hidden></p>
-<div class="progress" id="progress" hidden><progress id="bar" max="1" value="0" aria-label="Areas searched"></progress><span id="where"></span></div>
+<div class="row" id="recent" hidden></div>
 
-<section id="results" hidden>
-  <div class="tools"><h2 id="count"></h2><input id="filter" type="search" placeholder="Filter by letters or area" aria-label="Filter results"></div>
-  <ul id="list"></ul>
-  <p class="msg warn" id="unknown" hidden></p>
+<section id="notice" hidden></section>
+
+<section id="progress" aria-label="Search progress" hidden>
+  <div class="headline"><strong id="headline" role="status"></strong>
+    <div class="row"><button class="btn" id="stop" type="button">Stop</button><button class="btn" id="resume" type="button">Resume</button></div></div>
+  <progress id="bar" aria-label="Areas checked"></progress>
+  <div class="stats num" id="stats"></div>
+  <div id="issues" hidden><span id="issue"></span>
+    <details class="more"><summary>Show affected areas</summary><ul id="affected"></ul>
+      <details class="more"><summary>Technical details</summary><pre id="technical"></pre></details></details>
+  </div>
+  <details class="more"><summary>Area by area</summary><ul id="areas"></ul></details>
 </section>
 
-<footer>This only searches. A plate shown here isn't reserved and can be sold at any time. Buy it yourself on mySIKAP.</footer>
+<section id="results" hidden>
+  <h2 id="count"></h2>
+  <div class="row tools" id="tools">
+    <input id="filter" type="search" placeholder="Filter by prefix or area" aria-label="Filter by prefix or area">
+    <select id="number" aria-label="Searched number"></select>
+    <button class="btn toggle" id="saved" type="button">Shortlist</button>
+    <select id="sort" aria-label="Sort" class="end"><option value="found">Newest first</option><option value="plate">Plate A to Z</option><option value="area">Area A to Z</option></select>
+    <select id="group" aria-label="Group"><option value="">No groups</option><option value="number">By number</option><option value="area">By area</option></select>
+    <button class="btn" id="layout" type="button"></button>
+  </div>
+  <div id="list"></div>
+</section>
+
+<footer>Plates shown here aren't reserved and can sell at any time. Covers the current series only (Nombor Pendaftaran Semasa).</footer>
 </main>
+<dialog id="buy" aria-label="Buy on mySIKAP"></dialog>
+<div id="toast" role="status"></div>
+
 <script>
 const $ = id => document.getElementById(id);
-const SESSION = {
-  offline: 'Not logged in', login: 'Log in and type the CAPTCHA in the JPJ window',
-  opening: 'Opening the search form…', ready: 'Logged in', expired: 'JPJ logged you out',
+const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+function h(tag, props, ...kids) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...kids.filter(k => k != null));
+  return el;
+}
+
+const STATES = {
+  SABAH: ['BEAUFORT', 'KENINGAU', 'KOTA KINABALU', 'KUDAT', 'LAHAD DATU', 'SANDAKAN', 'TAWAU'],
+  SARAWAK: ['BETONG', 'BINTULU', 'KAPIT', 'KOTA SAMARAHAN', 'KUCHING', 'LAWAS', 'LIMBANG', 'MIRI', 'MUKAH', 'SARIKEI', 'SIBU', 'SRI AMAN'],
 };
-let last = null, drawn = '';
+const stateOf = area => Object.keys(STATES).find(s => STATES[s].includes(area)) || '';
+const nice = area => area.replace(/^WILAYAH PERSEKUTUAN /, '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+const place = areas => [...new Set(areas.map(stateOf))].map(state =>
+  areas.filter(a => stateOf(a) === state).map(nice).join(' / ') + (state && `, ${nice(state)}`)).join(' / ');
+const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+function when(seconds) {
+  const d = new Date(seconds * 1000), time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${time}`;
+}
+const ICONS = {
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  save: '<path d="M6 4h12v16l-6-4.5L6 20z"/>',
+};
 
-async function call(path, body) {
-  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
-  if (!r.ok) {
-    const { detail } = await r.json().catch(() => ({}));
-    throw Error(typeof detail === 'string' ? detail : 'That request failed.');
+let app = null, down = false;
+let draft = { numbers: [], areas: [], prefix: '', ...read('draft', {}) };
+let view = { layout: 'grid', sort: 'found', group: '', ...read('view', {}) };
+let recent = read('recent', []), shortlist = read('shortlist', []), knownAreas = read('areas', []);
+let filter = { text: '', number: '', saved: false };
+
+// ---- search box --------------------------------------------------------
+
+function problem(text) { $('problem').textContent = text; $('problem').hidden = !text; }
+
+function addNumbers(text) {
+  problem('');
+  for (const part of text.split(/[\s,]+/).filter(Boolean)) {
+    if (!/^\d{1,4}$/.test(part) || !+part) { problem(`"${part}" isn't a number from 1 to 9999.`); continue; }
+    const number = String(+part);
+    if (draft.numbers.includes(number)) continue;
+    if (draft.numbers.length === 5) { problem('You can search up to 5 numbers at once.'); break; }
+    draft.numbers.push(number);
   }
-}
-function showError(text) { $('error').textContent = text; $('error').hidden = !text; }
-
-function drawList() {
-  const s = last.search, q = $('filter').value.trim().toUpperCase();
-  const rows = s.found.filter(r => !q || r.plate.includes(q) || r.areas.some(a => a.includes(q)));
-  const key = JSON.stringify([q, s.found]);
-  $('count').textContent = q ? `${rows.length} of ${s.found.length} plates` :
-    s.found.length === 1 ? '1 plate available' : `${s.found.length} plates available`;
-  if (key === drawn) return;
-  drawn = key;
-  $('list').replaceChildren(...rows.map(r => {
-    const li = document.createElement('li');
-    for (const [cls, text] of [['plate', r.plate], ['where', r.areas.join(' / ')], ['price', 'RM' + r.price]]) {
-      const d = document.createElement('div'); d.className = cls; d.textContent = text; li.append(d);
-    }
-    return li;
-  }));
+  $('digits').value = '';
+  drawForm();
 }
 
-function draw() {
-  const { state, note, search: s } = last;
-  $('session').textContent = note || SESSION[state];
-  $('login').hidden = !['offline', 'expired'].includes(state);
-  $('go').hidden = s.running; $('stop').hidden = !s.running;
-  $('go').disabled = state !== 'ready';
-  $('resume').hidden = s.running || s.complete || !s.numbers.length || state !== 'ready';
-  $('progress').hidden = !s.running;
-  $('bar').max = s.areas_total || 1; $('bar').value = s.areas_done;
-  $('where').textContent = `${s.areas_done} of ${s.areas_total || '…'} areas. ${s.current}`;
-  $('results').hidden = !s.numbers.length;
-  $('unknown').hidden = !s.unknown.length;
-  $('unknown').textContent = s.unknown.length ?
-    'No clear answer for: ' + s.unknown.map(u => `${u.plate} (${u.area})`).join(', ') + '. Press Continue to try these again.' : '';
-  drawList();
+function drawForm() {
+  save('draft', draft);
+  $('chips').querySelectorAll('.plate').forEach(e => e.remove());
+  for (const n of draft.numbers) {
+    $('digits').before(h('span', { className: 'plate' }, n, h('button', {
+      type: 'button', textContent: '×', ariaLabel: `Remove ${n}`,
+      onclick: () => { draft.numbers = draft.numbers.filter(x => x !== n); problem(''); drawForm(); $('digits').focus(); },
+    })));
+  }
+  $('digits').placeholder = draft.numbers.length ? (draft.numbers.length < 5 ? 'Add another' : '') : 'Numbers, like 88 or 1234';
+  const only = draft.areas;
+  $('picked').textContent = !only.length ? 'All areas' : only.length === 1 ? nice(only[0]) : `${only.length} areas`;
+  if ($('prefix').value.toUpperCase() !== draft.prefix) $('prefix').value = draft.prefix;
+  $('reset').hidden = !only.length && !draft.prefix;
+  drawPanel();
+  $('recent').hidden = !recent.length;
+  $('recent').replaceChildren(h('span', { className: 'soft' }, 'Recent'),
+    ...recent.map(r => h('button', {
+      type: 'button', className: 'link num',
+      onclick: () => { draft = structuredClone(r); problem(''); drawForm(); $('digits').focus(); },
+    }, [r.numbers.join(' '), r.prefix, r.areas.length ? (r.areas.length === 1 ? nice(r.areas[0]) : `${r.areas.length} areas`) : ''].filter(Boolean).join(' · '))),
+    h('button', { type: 'button', className: 'link', onclick: () => { save('recent', recent = []); drawForm(); } }, 'Clear'));
 }
 
-let lastServerError = '';
+function drawPanel() {
+  if (!knownAreas.length) return $('panel').replaceChildren(h('span', { className: 'soft' }, 'Connect to mySIKAP once to load its areas.'));
+  const scroll = $('panel').scrollTop, focused = document.activeElement?.dataset?.key;
+  const box = (label, areas, all) => {
+    const on = areas.filter(a => draft.areas.includes(a)).length;
+    const input = h('input', { type: 'checkbox', checked: on === areas.length, indeterminate: on > 0 && on < areas.length });
+    input.dataset.key = label;
+    input.onchange = () => {
+      const rest = draft.areas.filter(a => !areas.includes(a));
+      draft.areas = input.checked ? knownAreas.filter(a => rest.includes(a) || areas.includes(a)) : rest;
+      drawForm();
+    };
+    return h('label', { className: all ? 'all' : '' }, input, label);
+  };
+  const groups = [['Peninsular Malaysia', knownAreas.filter(a => !stateOf(a))],
+    ...Object.keys(STATES).map(s => [nice(s), knownAreas.filter(a => stateOf(a) === s)])];
+  $('panel').replaceChildren(...groups.filter(([, areas]) => areas.length).map(([name, areas]) =>
+    h('fieldset', { ariaLabel: name }, box(`All ${name}`, areas, true), ...areas.map(a => box(nice(a), [a])))));
+  $('panel').scrollTop = scroll;
+  if (focused) [...$('panel').querySelectorAll('input')].find(i => i.dataset.key === focused)?.focus();
+}
+
+$('chips').onclick = e => { if (e.target === $('chips')) $('digits').focus(); };
+$('digits').oninput = () => {
+  const text = $('digits').value;
+  if (/[\s,]/.test(text) || /^\d{4,}$/.test(text)) addNumbers(text);
+};
+$('digits').onpaste = e => { e.preventDefault(); addNumbers($('digits').value + e.clipboardData.getData('text')); };
+$('digits').onkeydown = e => {
+  if (e.key !== 'Backspace' || $('digits').value || !draft.numbers.length) return;
+  e.preventDefault();
+  const last = draft.numbers.pop();
+  problem(''); drawForm();
+  $('digits').value = last.slice(0, -1);
+};
+$('prefix').oninput = () => { draft.prefix = $('prefix').value.trim().toUpperCase(); save('draft', draft); $('reset').hidden = !draft.areas.length && !draft.prefix; };
+$('reset').onclick = () => { draft.areas = []; draft.prefix = ''; $('prefix').value = ''; drawForm(); };
+document.addEventListener('click', e => { if (e.target.isConnected && !$('picker').contains(e.target)) $('picker').open = false; });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('picker').open) { $('picker').open = false; $('picked').focus(); }
+  if (e.key === '/' && !e.metaKey && !e.ctrlKey && !/INPUT|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $('digits').focus(); }
+});
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  if ($('digits').value.trim()) { addNumbers($('digits').value); if (!$('problem').hidden) return; }
+  if (!app || app.state !== 'ready' || app.search.running) return;
+  if (!draft.numbers.length) { problem('Enter a number first.'); return $('digits').focus(); }
+  const same = r => JSON.stringify([r.numbers, r.areas, r.prefix]) === JSON.stringify([draft.numbers, draft.areas, draft.prefix]);
+  if (await act('/api/search', { digits: draft.numbers.join(' '), areas: draft.areas, prefixes: draft.prefix.split(/[\s,]+/).filter(Boolean) })) {
+    save('recent', recent = [structuredClone(draft), ...recent.filter(r => !same(r))].slice(0, 6));
+    filter = { text: '', number: '', saved: false }; $('filter').value = '';
+    drawForm(); draw();
+  }
+};
+
+// ---- server ------------------------------------------------------------
+
+async function act(path, body) {
+  problem('');
+  let ok = false;
+  try {
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    ok = r.ok;
+    if (!ok) { const { detail } = await r.json().catch(() => ({})); problem(typeof detail === 'string' ? detail : 'That request failed.'); }
+  } catch { problem('Plate Finder is not responding.'); }
+  await poll();
+  return ok;
+}
+
 async function poll() {
   try {
-    last = await (await fetch('/api/status')).json();
-    if (last.search.error !== lastServerError) showError(lastServerError = last.search.error);
-    draw();
-  } catch { $('session').textContent = 'The app has stopped. Run python app.py again.'; }
+    app = await (await fetch('/api/status')).json();
+    down = false;
+    if (app.areas.length && String(app.areas) !== String(knownAreas)) { save('areas', knownAreas = app.areas); drawPanel(); }
+  } catch { down = true; }
+  draw();
 }
-async function act(path, body) { showError(''); lastServerError = ''; try { await call(path, body); } catch (e) { showError(e.message); } await poll(); }
 
 $('login').onclick = () => act('/api/login');
 $('stop').onclick = () => act('/api/stop');
-$('resume').onclick = () => act('/api/search', { digits: last.search.numbers.join(' '), areas: last.search.only, resume: true });
-$('form').onsubmit = e => { e.preventDefault(); if (last && !last.search.running) act('/api/search', { digits: $('digits').value }); };
-$('filter').oninput = drawList;
+$('resume').onclick = () => {
+  const s = app.search;
+  act('/api/search', { digits: s.numbers.join(' '), areas: s.only, prefixes: s.prefixes, resume: true });
+};
+
+// ---- status ------------------------------------------------------------
+
+function draw() {
+  const state = down ? 'down' : app.state, s = app?.search;
+  const running = !down && s?.running, resuming = !down && app.resuming;
+  const [tone, label] = running ? ['ok', 'mySIKAP connected'] : resuming && state !== 'ready' ? ['warn', 'Session expired'] : {
+    down: ['bad', 'App stopped'], offline: ['', 'Not connected'], login: ['warn', 'Waiting for login'],
+    opening: ['warn', 'Connecting'], ready: ['ok', 'mySIKAP connected'], expired: ['warn', 'Session expired'],
+  }[state];
+  $('dot').className = 'dot ' + tone;
+  if ($('session').textContent !== label) $('session').textContent = label;
+  $('login').hidden = !['offline', 'expired'].includes(state);
+  $('go').disabled = state !== 'ready' || running;
+  drawNotice(state, resuming, s);
+  $('progress').hidden = !s?.numbers.length;
+  if (s?.numbers.length) drawProgress(s, running, state);
+  drawResults(s, running);
+}
+
+let noticed = '';
+function drawNotice(state, resuming, s) {
+  const [title, text] =
+    state === 'down' ? ['Plate Finder has stopped', 'Start it again with "make run" in its folder. This page reconnects by itself.'] :
+    resuming && state === 'offline' ? ['Your session expired', 'The login window closed. Press Connect and log in, and the search continues where it stopped.'] :
+    resuming && state !== 'ready' ? ['Your session expired', 'Log in again in the mySIKAP window. The search then continues where it stopped.'] :
+    state === 'offline' ? ['Connect to mySIKAP', `${app.note ? app.note + ' ' : ''}Press Connect, then log in in the Chrome window that opens.`] :
+    state === 'login' ? ['Finish logging in', 'In the mySIKAP window, type the CAPTCHA and log in. This page updates by itself.'] :
+    state === 'opening' && !s.running ? ['Opening the plate search', app.note || 'This takes a few seconds.'] :
+    state === 'ready' && !s.numbers.length ? ['Ready to search', 'Enter up to five numbers. A search of every area takes several minutes, and matches appear as they are found.'] : [];
+  if (noticed === String([title, text])) return;
+  noticed = String([title, text]);
+  $('notice').hidden = !title;
+  if (title) $('notice').replaceChildren(h('strong', {}, title), h('p', {}, text));
+}
+
+let progressed = '';
+function drawProgress(s, running, state) {
+  const count = state => s.areas.filter(a => a.state === state).length;
+  const pending = count('pending'), retry = count('retry'), done = count('done'), total = s.areas_total;
+  const headline = running ? (app.stopping ? 'Stopping after this check' : `Searching ${total - pending} of ${total} registration areas`) :
+    s.complete ? `Checked ${total === 1 ? nice(s.areas[0].name) : `all ${total} registration areas`}` :
+    app.resuming ? `Paused at ${done + retry} of ${total} registration areas` :
+    pending ? `Stopped at ${done + retry} of ${total} registration areas` : `Checked ${done} of ${total} registration areas`;
+  if ($('headline').textContent !== headline) $('headline').textContent = headline;
+  $('stop').hidden = !running; $('stop').disabled = app.stopping;
+  $('resume').hidden = running || s.complete || state !== 'ready';
+  $('resume').textContent = pending ? 'Resume' : 'Retry failed checks';
+  $('bar').max = total || 1; $('bar').value = done + retry;
+  $('bar').hidden = s.complete;
+
+  const stat = (value, label) => h('span', {}, h('b', {}, value), ' ' + label);
+  $('stats').replaceChildren(...[
+    running && s.current ? h('span', {}, 'Currently checking: ', h('b', {}, nice(s.current))) : null,
+    stat(s.found.length, s.found.length === 1 ? 'match' : 'matches'),
+    stat(s.unavailable, 'confirmed unavailable'),
+    running || !s.complete ? stat(done, done === 1 ? 'area checked' : 'areas checked') : null,
+    pending ? stat(pending, 'not checked yet') : null,
+    retry ? stat(retry, retry === 1 ? 'area to retry' : 'areas to retry') : null,
+    stat(clock(s.elapsed), 'elapsed'),
+  ].filter(Boolean));
+
+  const key = JSON.stringify([s.areas, s.unknown, s.error]);
+  if (key === progressed) return;
+  progressed = key;
+  const LABEL = { pending: 'Pending', searching: 'Searching', done: 'Completed', retry: 'Requires retry' };
+  const TONE = { done: 'ok', retry: 'warn', searching: '', pending: '' };
+  $('areas').replaceChildren(...s.areas.map(a => h('li', { className: a.state },
+    h('span', { className: 'dot ' + TONE[a.state] }), nice(a.name),
+    h('span', { className: 'num' }, a.state === 'searching' && a.series_total ? `${a.series_done} of ${a.series_total} series` : LABEL[a.state]))));
+
+  // A logout has its own notice, so only other failures are shown as errors here.
+  const failed = [...new Set(s.unknown.map(u => u.area))];
+  const broke = s.error && !s.error.includes('logged you out');
+  $('issues').hidden = !failed.length && !broke;
+  $('issue').textContent = failed.length ? `${many(failed.length, 'registration area')} could not be verified.` : 'The search stopped because of a problem.';
+  $('affected').replaceChildren(...failed.map(area => {
+    const plates = s.unknown.filter(u => u.area === area);
+    return h('li', {}, `${place([area])}: ${plates.some(u => !u.plate) ? 'nothing could be checked' : `${many(plates.length, 'check')} without a clear answer`}`);
+  }));
+  $('technical').textContent = [broke ? s.error : '', ...s.unknown.map(u => `${u.area} | ${u.plate || '(all series)'} | ${u.why}`)].filter(Boolean).join('\n');
+}
+
+// ---- results -----------------------------------------------------------
+
+function toast(text) {
+  $('toast').textContent = text; $('toast').classList.add('on');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => $('toast').classList.remove('on'), 1600);
+}
+
+async function copy(plate) {
+  try { await navigator.clipboard.writeText(plate); toast(`Copied ${plate}`); } catch { toast('Your browser blocked copying'); }
+}
+
+function buy(r) {
+  const facts = [['Category', 'Nombor Pendaftaran Semasa'], ['Area', place(r.areas)], ['Series', r.prefix], ['Number', r.number],
+    ...(r.suffix ? [['Suffix', r.suffix]] : []), ['Price', `RM${r.price} when checked at ${when(r.checked_at)}`]];
+  $('buy').replaceChildren(
+    h('span', { className: 'plate pressed' }, r.plate),
+    h('p', {}, 'On mySIKAP, open Kenderaan, then Tempahan No. Pendaftaran, and choose:'),
+    h('dl', {}, ...facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+    h('p', { className: 'soft' }, "This plate isn't reserved. Logging in to mySIKAP in another window may end the session this app is using."),
+    h('div', { className: 'row' },
+      h('a', { className: 'btn main', href: 'https://public.jpj.gov.my/public/', target: '_blank', rel: 'noreferrer' }, 'Open mySIKAP'),
+      h('button', { className: 'btn', type: 'button', onclick: () => $('buy').close() }, 'Close')));
+  $('buy').showModal();
+}
+
+function item(r, current) {
+  const kept = shortlist.some(x => x.plate === r.plate);
+  const icon = (name, label, props) => { const b = h('button', { type: 'button', className: 'icon', ariaLabel: label, title: label, ...props }); b.dataset.key = name + r.plate; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`; return b; };
+  return h('li', {},
+    h('span', { className: 'plate pressed' + (r.plate.length > 8 ? ' long' : '') }, r.plate),
+    h('div', { className: 'about' },
+      h('div', { className: 'where' }, place(r.areas)),
+      h('div', { className: 'state num' }, h('span', { className: current ? 'yes' : '' }, current ? 'Available' : 'Was available'), `RM${r.price}`, h('span', {}, `Checked ${when(r.checked_at)}`))),
+    h('div', { className: 'actions' },
+      icon('copy', `Copy ${r.plate}`, { onclick: () => copy(r.plate) }),
+      icon('save', kept ? `Remove ${r.plate} from shortlist` : `Shortlist ${r.plate}`, {
+        ariaPressed: String(kept),
+        onclick: () => {
+          shortlist = kept ? shortlist.filter(x => x.plate !== r.plate) : [...shortlist, r];
+          save('shortlist', shortlist); toast(kept ? 'Removed from shortlist' : 'Added to shortlist'); draw();
+        },
+      }),
+      h('button', { type: 'button', className: 'link', ariaLabel: `Buy ${r.plate} on mySIKAP`, onclick: () => buy(r) }, 'Buy', h('span', { className: 'wide' }, ' on mySIKAP'))));
+}
+
+let drawn = '';
+function drawResults(s, running) {
+  const found = s?.found || [];
+  $('results').hidden = !s?.numbers.length && !shortlist.length;
+  if (!s?.numbers.length && shortlist.length) filter.saved = true;
+  const focused = document.activeElement?.dataset?.key;
+  const key = JSON.stringify([found, shortlist, filter, view, running, s?.complete, s?.numbers, s?.areas.map(a => a.state)]);
+  if (key === drawn) return;
+  drawn = key;
+
+  const fresh = r => found.find(f => f.plate === r.plate);
+  const all = filter.saved ? shortlist.map(r => fresh(r) || r) : found;
+  const numbers = [...new Set(all.map(r => r.number))].sort((a, b) => a - b);
+  if (filter.number && !numbers.includes(filter.number)) filter.number = '';
+  const q = filter.text.trim().toUpperCase();
+  let rows = all.filter(r => (!filter.number || r.number === filter.number) &&
+    (!q || r.prefix.startsWith(q) || r.areas.some(a => a.includes(q) || stateOf(a).includes(q))));
+  rows = view.sort === 'found' ? rows.sort((a, b) => b.checked_at - a.checked_at) :
+    rows.sort((a, b) => (view.sort === 'area' ? a.areas[0].localeCompare(b.areas[0]) : 0) || a.plate.localeCompare(b.plate, 'en', { numeric: true }));
+
+  $('count').textContent = filter.saved ? `${many(shortlist.length, 'shortlisted plate')}` :
+    found.length ? `${many(found.length, 'plate')} available${running ? ' so far' : ''}` : running ? 'No matches found yet' : 'No matching plates';
+  $('tools').hidden = !found.length && !shortlist.length;
+  $('number').hidden = numbers.length < 2;
+  $('number').replaceChildren(h('option', { value: '' }, 'All numbers'), ...numbers.map(n => h('option', { value: n }, n)));
+  $('number').value = filter.number;
+  $('saved').textContent = `Shortlist ${shortlist.length || ''}`; $('saved').ariaPressed = String(filter.saved);
+  $('saved').hidden = !shortlist.length && !filter.saved;
+  $('sort').value = view.sort; $('group').value = view.group;
+  $('layout').textContent = view.layout === 'grid' ? 'List view' : 'Grid view';
+
+  $('list').className = view.layout;
+  if (!rows.length) {
+    const retry = s?.areas.filter(a => a.state === 'retry').length, pending = s?.areas.filter(a => a.state === 'pending').length;
+    const [title, text] = all.length ? ['Nothing matches these filters', 'Clear the filter to see every plate.'] :
+      filter.saved ? ['Your shortlist is empty', 'Bookmark a plate to keep it here.'] :
+      running ? ['', 'Matches appear here as each area is checked.'] :
+      pending || retry ? ['', `Nothing found in the areas checked so far. ${many(pending + retry, 'area')} still ${pending + retry === 1 ? "hasn't" : "haven't"} been fully checked.`] :
+      ['', `mySIKAP has no plates on offer for ${s.numbers.join(', ')}${s.only.length || s.prefixes.length ? ' with these filters' : ' in any area'}. Try another number.`];
+    return $('list').replaceChildren(h('p', { className: 'empty' }, title ? h('strong', {}, title) : null, text));
+  }
+  const groups = new Map();
+  for (const r of rows) {
+    const name = view.group === 'number' ? r.number : view.group === 'area' ? place(r.areas) : '';
+    groups.set(name, [...(groups.get(name) || []), r]);
+  }
+  $('list').replaceChildren(...[...groups].flatMap(([name, items]) => [
+    name ? h('h3', { className: 'group num' }, `${name} `, h('span', { className: 'soft' }, items.length)) : null,
+    h('ul', { className: 'items' }, ...items.map(r => item(r, !!fresh(r)))),
+  ]).filter(Boolean));
+  if (focused) [...$('list').querySelectorAll('button')].find(b => b.dataset.key === focused)?.focus();
+}
+
+$('filter').oninput = () => { filter.text = $('filter').value; draw(); };
+$('number').onchange = () => { filter.number = $('number').value; draw(); };
+$('saved').onclick = () => { filter.saved = !filter.saved; draw(); };
+for (const id of ['sort', 'group']) $(id).onchange = () => { view[id] = $(id).value; save('view', view); draw(); };
+$('layout').onclick = () => { view.layout = view.layout === 'grid' ? 'list' : 'grid'; save('view', view); draw(); };
+
+drawForm();
+$('digits').focus();
 poll(); setInterval(poll, 1000);
 </script>
 </body>

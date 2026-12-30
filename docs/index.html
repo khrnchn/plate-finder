@@ -42,11 +42,11 @@ footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:v
 </ul>
 
 <h2>Run it on your computer</h2>
-<p>Searching needs your own mySIKAP login, so it runs locally and not on this page. You need Python 3.10 or newer and Google Chrome.</p>
+<p>Searching needs your own mySIKAP login, so it runs locally and not on this page. You need Python 3.14 and Google Chrome.</p>
 <pre><code>git clone https://github.com/khrnchn/plate-finder.git
 cd plate-finder
 make run</code></pre>
-<p>Open <code>http://127.0.0.1:8000</code>, log in to JPJ in the window that appears, then search.</p>
+<p>Open <code>http://127.0.0.1:8000</code>, log in to JPJ in the window that appears (or let it log in from <code>.env</code>), then search.</p>
 
 <div class="prompt-head"><h2>Or ask your AI agent</h2><button id="copy" type="button" aria-live="polite">Copy prompt</button></div>
 <p>Paste this into an agent that can run commands on your computer, such as Claude Code or Codex. Replace [YOUR NUMBERS] with up to five numbers.</p>
@@ -56,7 +56,7 @@ If I haven't filled in the numbers, ask me for them first. Use https://github.co
 
 1. Clone the repo if it isn't here yet, and read README.md. It needs Python 3.10 or newer and Google Chrome.
 2. Run `make setup`, then keep `make run` going in the background.
-3. A Chrome window opens on the JPJ login page. Ask me to solve the CAPTCHA and log in there myself. Never ask for my IC number or password in chat, and don't read my .env file.
+3. A Chrome window opens on the JPJ login page. It fills in the ID and password from .env and reads the CAPTCHA by itself. If it gives up, ask me to finish logging in in the window. Never print or ask for my IC number or password in chat.
 4. Check http://127.0.0.1:8000/api/status every few seconds until "state" is "ready".
 5. Run `curl "http://127.0.0.1:8000/plates?digits=NUMBERS"`, with my numbers separated by commas, up to 5 at a time. Add `&amp;area=johor` for one area only. A nationwide search takes several minutes, so allow a long timeout and run one search at a time.
 6. Show me a table of plate, area and price. If "complete" is false, tell me what is in "error" and "unknown". If JPJ logged me out, ask me to log in again. The search then continues by itself, so follow it at /api/status. Don't call those plates unavailable.
@@ -64,7 +64,7 @@ If I haven't filled in the numbers, ask me for them first. Use https://github.co
 Only search. Don't book or pay for anything, and don't shorten the pause between searches. I'll buy the plate myself on mySIKAP.</pre>
 
 <h2>It only searches</h2>
-<p>It never books or pays. You solve the CAPTCHA and log in yourself, and buy the plate yourself on mySIKAP.</p>
+<p>It never books or pays. It reads the login CAPTCHA for you, and you buy the plate yourself on mySIKAP.</p>
 
 <footer>Unofficial personal project, not affiliated with JPJ. This page collects nothing.</footer>
 </main>

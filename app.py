@@ -3,6 +3,7 @@
 import asyncio
 import os
 import re
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -16,11 +17,14 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from zk_client import FormLost, PlateClient, SessionExpired
 
+import captcha
+
 BASE = os.environ.get("JPJ_BASE", "https://public.jpj.gov.my/public").rstrip("/")
 PORT = int(os.environ.get("PORT", "8000"))
 HEADLESS = os.environ.get("HEADLESS") == "1"  # only for the tests
 PAUSE = float(os.environ.get("PAUSE", "0.5"))  # seconds between searches: be nice to JPJ
 LOGIN_MINUTES = 10
+CAPTCHA_ATTEMPTS = 4
 
 
 def read_env() -> dict[str, str]:
@@ -64,6 +68,14 @@ BANNER_JS = """() => {
   document.body.appendChild(d);
 }"""
 
+CAPTCHA_JS = """() => {
+  const imgs = [...document.images].filter(i => /captcha/i.test(i.src) && i.offsetParent !== null);
+  return imgs.length ? imgs[imgs.length - 1].src : '';
+}"""
+
+MODAL_JS = """() => [...document.querySelectorAll('.z-window-modal,.z-window-highlighted,.z-errbox')]
+  .filter(e => e.offsetHeight).map(e => e.innerText).join(' ')"""
+
 
 class Finder:
     def __init__(self):
@@ -75,14 +87,18 @@ class Finder:
         self.job: asyncio.Task | None = None
         self.stop = False
         self.resume_on_login = False
-        self.search = self._new_search([], [])
+        self._login_tried = False
+        self.areas: list[str] = []
+        self.search = self._new_search([], [], [])
 
     @staticmethod
-    def _new_search(numbers, only):
+    def _new_search(numbers, only, prefixes):
         return {
-            "numbers": numbers, "only": only, "running": False, "complete": False,
-            "error": "", "current": "", "areas_done": 0, "areas_total": 0,
-            "checked": 0, "found": [], "unknown": [],
+            "numbers": numbers, "only": only, "prefixes": prefixes,
+            "running": False, "complete": False, "error": "", "elapsed": 0.0,
+            "current": "", "areas_done": 0, "areas_total": 0,
+            "areas": [],  # one per area. state: pending | searching | done | retry
+            "checked": 0, "unavailable": 0, "found": [], "unknown": [],
         }
 
     # ---- login window ------------------------------------------------------
@@ -116,6 +132,7 @@ class Finder:
 
     def connect(self):
         if not (self.connecting and not self.connecting.done()):
+            self._login_tried = False
             self.connecting = asyncio.create_task(self._connect_guarded())
 
     async def _connect_guarded(self):
@@ -123,18 +140,30 @@ class Finder:
             self.state, self.note = "login", ""
             await self._launch()
             await self._open_form(LOGIN_MINUTES * 60)
+            self.areas = await self.client.areas()
+            self.state = "ready"
             if self.resume_on_login:
-                self.start(self.search["numbers"], self.search["only"], resume=True)
+                old = self.search
+                self.start(old["numbers"], old["only"], old["prefixes"], resume=True)
         except Exception as error:
             self.state = "offline"
             closed = "closed" in str(error).lower()
             self.note = "The login window was closed." if closed else str(error).splitlines()[0]
             await self._close()
 
-    async def _prefill(self):
-        """Type the ID and password from .env. The CAPTCHA and the login button stay with you."""
+    async def _type_into(self, element, text: str):
+        await element.click()
+        await self.page.keyboard.press("ControlOrMeta+a")
+        await self.page.keyboard.press("Backspace")
+        await self.page.keyboard.type(text, delay=10)
+
+    async def _try_login(self):
+        """Type the ID and password from .env, read the CAPTCHA and press Log Masuk."""
+        if self._login_tried:
+            return
         env = read_env()
         if not (env.get("JPJ_ID") and env.get("JPJ_PASSWORD")):
+            self._login_tried = True
             return
         found = {}
         for name in ("citizenPRId", "txtusername", "txtpassword", "inputCaptchaId"):
@@ -142,12 +171,87 @@ class Finder:
             found[name] = handle.as_element()
         if not all(found.values()):
             return
-        if await found["txtpassword"].input_value() or await found["inputCaptchaId"].input_value():
-            return  # already filled, or you are typing
-        await found["citizenPRId"].check(timeout=3000)
-        await found["txtusername"].fill(env["JPJ_ID"], timeout=3000)
-        await found["txtpassword"].fill(env["JPJ_PASSWORD"], timeout=3000)
-        await found["inputCaptchaId"].focus()
+        if any([await found[n].input_value() for n in ("txtusername", "txtpassword", "inputCaptchaId")]):
+            self._login_tried = True  # someone is already typing
+            return
+        self._login_tried = True
+        for _ in range(CAPTCHA_ATTEMPTS):
+            if "login" not in self.page.url:
+                return
+            radio = (await self.page.evaluate_handle(FIND_INPUT_JS, "citizenPRId")).as_element()
+            if radio:
+                await radio.check(timeout=3000)
+            for name, value in (("txtusername", env["JPJ_ID"]), ("txtpassword", env["JPJ_PASSWORD"])):
+                element = (await self.page.evaluate_handle(FIND_INPUT_JS, name)).as_element()
+                if not element:
+                    return
+                await self._type_into(element, value)
+            src = await self.page.evaluate(CAPTCHA_JS)
+            if not src:  # the fake site used by the tests has no CAPTCHA image
+                return
+            try:
+                reply = await self.context.request.get(src)
+                code = await asyncio.to_thread(captcha.solve, await reply.body()) if reply.ok else ""
+            except Exception:
+                code = ""
+            captcha_input = (await self.page.evaluate_handle(FIND_INPUT_JS, "inputCaptchaId")).as_element()
+            if not captcha_input:
+                return
+            if not code:
+                await self._refresh_captcha(src)
+                continue
+            await self._type_into(captcha_input, code)
+            await self.page.get_by_role("button", name="Log Masuk", exact=True).last.click()
+            outcome = await self._wait_login(src)
+            if outcome == "ok":
+                return
+            if outcome != "captcha":
+                return  # wrong ID or password, or something else: leave it for the person
+            await self._dismiss_modal()
+            await self._wait_new_captcha(src)
+
+    async def _wait_login(self, src: str) -> str:
+        loop = asyncio.get_running_loop()
+        end = loop.time() + 15
+        while loop.time() < end:
+            try:
+                if "login" not in self.page.url:
+                    return "ok"
+                text = (await self.page.evaluate(MODAL_JS) or "").lower()
+            except BrowserError:
+                return "other"
+            if "sekuriti" in text or "captcha" in text:
+                return "captcha"
+            if text.strip():
+                return "other"
+            await asyncio.sleep(0.25)
+        return "other"
+
+    async def _dismiss_modal(self):
+        for label in ("Tutup", "OK"):
+            button = self.page.get_by_role("button", name=label, exact=True)
+            if await button.count():
+                await button.last.click()
+                await asyncio.sleep(0.2)
+                return
+
+    async def _wait_new_captcha(self, old_src: str):
+        loop = asyncio.get_running_loop()
+        end = loop.time() + 3
+        while loop.time() < end:
+            try:
+                if await self.page.evaluate(CAPTCHA_JS) != old_src:
+                    return
+            except BrowserError:
+                return
+            await asyncio.sleep(0.15)
+
+    async def _refresh_captcha(self, old_src: str):
+        await self._dismiss_modal()
+        reset = self.page.locator("button:has(img[src*='refresh'])")
+        if await reset.count():
+            await reset.last.click()
+        await self._wait_new_captcha(old_src)
 
     async def _open_form(self, seconds: float, logged_in: bool = False):
         """Wait for the person to log in, then open the plate form and read its ids."""
@@ -164,7 +268,7 @@ class Finder:
                 if "login" in page.url:
                     if logged_in:
                         raise SessionExpired("JPJ logged you out")
-                    await self._prefill()
+                    await self._try_login()
                 tab = page.get_by_text("Kenderaan", exact=True).first
                 if "login" not in page.url and await tab.is_visible():
                     self.state = "opening"
@@ -196,7 +300,7 @@ class Finder:
             return reply.status, await reply.text()
 
         self.client = PlateClient(seed, post)
-        self.state, self.note = "ready", ""
+        self.note = ""
 
     async def _reopen(self):
         """Get a fresh form in the same login. Raises SessionExpired if JPJ wants a login."""
@@ -206,6 +310,7 @@ class Finder:
             await self._open_form(25, logged_in=True)
         except (BrowserError, TimeoutError) as error:
             raise SessionExpired("JPJ logged you out") from error
+        self.state = "ready"
 
     # ---- searching ---------------------------------------------------------
 
@@ -223,37 +328,46 @@ class Finder:
                     raise
                 await asyncio.sleep(1.5)
 
-    def start(self, numbers: list[str], only: list[str], resume: bool):
+    def start(self, numbers: list[str], only: list[str], prefixes: list[str], resume: bool):
         if self.job and not self.job.done():
             raise HTTPException(409, "A search is already running.")
         if self.state != "ready":
             raise HTTPException(409, "Log in to JPJ first.")
+        missing = [a for a in only if a not in self.areas]
+        if missing:
+            raise HTTPException(422, "JPJ has no area called " + ", ".join(missing) + ".")
         old = self.search
-        keep = resume and old["numbers"] == numbers and old["only"] == only and not old["complete"]
-        if not keep:
-            self.search = self._new_search(numbers, only)
+        same = (old["numbers"], old["only"], old["prefixes"]) == (numbers, only, prefixes)
+        if not (resume and same and not old["complete"]):
+            self.search = self._new_search(numbers, only, prefixes)
+            self.search["areas"] = [
+                {"name": name, "state": "pending", "checked": 0, "series_done": 0, "series_total": 0}
+                for name in only or self.areas
+            ]
+            self.search["areas_total"] = len(self.search["areas"])
             self.checked: set[tuple] = set()
-            self.seen: set[str] = {""}
         self.stop = self.resume_on_login = False
-        self.search.update(running=True, error="", areas_done=0, unknown=[])
+        self.search.update(running=True, error="")
+        started, before = time.monotonic(), self.search["elapsed"]
+        self.elapsed = lambda: before + time.monotonic() - started
         self.job = asyncio.create_task(self._run())
 
     async def _run(self):
+        """Search every area that isn't done yet, so Resume and Retry are the same thing."""
         s = self.search
         try:
-            areas = await self._robust(lambda: self.client.areas())
-            missing = [a for a in s["only"] if a not in areas]
-            if missing:
-                s["error"] = "JPJ has no area called " + ", ".join(missing)
-                return
-            areas = s["only"] or areas
-            s["areas_total"] = len(areas)
-            for area in areas:
-                await self._search_area(area)
+            for area in s["areas"]:
+                if area["state"] == "done":
+                    continue
                 if self.stop:
                     return
-                s["areas_done"] += 1
-            s["complete"] = not s["unknown"]
+                s["current"], area["state"] = area["name"], "searching"
+                s["unknown"] = [u for u in s["unknown"] if u["area"] != area["name"]]
+                finished = await self._search_area(area)
+                failed = any(u["area"] == area["name"] for u in s["unknown"])
+                area["state"] = "retry" if failed else "done" if finished else "pending"
+                s["areas_done"] = sum(a["state"] == "done" for a in s["areas"])
+            s["complete"] = s["areas_done"] == s["areas_total"]
         except SessionExpired:
             self.state, self.client = "expired", None
             s["error"] = "JPJ logged you out before the search finished. Log in again and it will continue."
@@ -264,43 +378,62 @@ class Finder:
         except Exception as error:
             s["error"] = f"The search stopped early: {error}"
         finally:
-            s["running"], s["current"] = False, ""
+            for area in s["areas"]:
+                if area["state"] == "searching":
+                    area["state"] = "pending"
+            s["running"], s["current"], s["elapsed"] = False, "", self.elapsed()
 
-    async def _search_area(self, area: str):
-        s = self.search
-        s["current"] = area
+    async def _search_area(self, area: dict) -> bool:
+        """True when every series was visited, False when Stop cut it short."""
+        s, name = self.search, area["name"]
         try:
-            prefixes = await self._robust(lambda: self.client.prefixes(area))
+            prefixes = await self._robust(lambda: self.client.prefixes(name))
         except SessionExpired:
             raise
         except Exception as error:
-            s["unknown"].append({"area": area, "plate": "(all series)", "why": str(error)})
-            return
+            s["unknown"].append({"area": name, "plate": "", "why": f"Couldn't read the series list: {error}"})
+            return True
+        await asyncio.sleep(PAUSE)
+        if s["prefixes"]:
+            prefixes = [p for p in prefixes if p.upper().startswith(tuple(s["prefixes"]))]
+        area["series_done"], area["series_total"] = 0, len(prefixes)
         for prefix in prefixes:
-            # On Continue, skip a series whose answers are all in already.
-            if all((area, prefix, "*", n) in self.checked for n in s["numbers"]):
-                continue
-            s["current"] = f"{area}, {prefix}"
-            try:
-                suffixes = await self._robust(lambda: self.client.suffixes(area, prefix))
-            except SessionExpired:
-                raise
-            except Exception as error:
-                s["unknown"].append({"area": area, "plate": prefix, "why": str(error)})
-                continue
-            clean = True
-            for suffix in suffixes or []:
-                for number in s["numbers"]:
-                    if self.stop:
-                        return
-                    clean &= await self._search_one(area, prefix, suffix, number)
-                    await asyncio.sleep(PAUSE)
-            if clean:
-                self.checked.update((area, prefix, "*", n) for n in s["numbers"])
+            if self.stop:
+                return False
+            # When resuming, skip a series whose answers are all in already.
+            if not all((name, prefix, "*", n) in self.checked for n in s["numbers"]):
+                if not await self._search_series(area, prefix):
+                    return False
+            area["series_done"] += 1
+        return True
 
-    async def _search_one(self, area, prefix, suffix, number) -> bool:
-        s = self.search
-        key = (area, prefix, suffix, number)
+    async def _search_series(self, area: dict, prefix: str) -> bool:
+        """False when Stop cut it short."""
+        s, name = self.search, area["name"]
+        try:
+            suffixes = await self._robust(lambda: self.client.suffixes(name, prefix))
+        except SessionExpired:
+            raise
+        except Exception as error:
+            s["unknown"].append({"area": name, "plate": prefix, "why": f"Couldn't open this series: {error}"})
+            return True
+        if suffixes is None:  # JPJ says the series isn't open, so none of its plates are on offer
+            s["unavailable"] += len(s["numbers"])
+            suffixes = []
+        clean = True
+        for suffix in suffixes:
+            for number in s["numbers"]:
+                if self.stop:
+                    return False
+                clean &= await self._search_one(area, prefix, suffix, number)
+                await asyncio.sleep(PAUSE)
+        if clean:
+            self.checked.update((name, prefix, "*", n) for n in s["numbers"])
+        return True
+
+    async def _search_one(self, area: dict, prefix: str, suffix: str, number: str) -> bool:
+        s, name = self.search, area["name"]
+        key = (name, prefix, suffix, number)
         if key in self.checked:
             return True
         plate = " ".join(p for p in (prefix, number, suffix) if p)
@@ -309,27 +442,30 @@ class Finder:
                 result = await self._robust(lambda: self.client.search(*key))
                 if result["status"] != "unknown":
                     break
-            why = "JPJ gave no clear answer"
+            why = self.client.last_popup or "JPJ gave no clear answer"
         except SessionExpired:
             raise
         except Exception as error:
             result, why = {"status": "unknown"}, str(error)
         if result["status"] == "unknown":
-            s["unknown"].append({"area": area, "plate": plate, "why": why})
+            s["unknown"].append({"area": name, "plate": plate, "why": why})
             return False
         self.checked.add(key)
         s["checked"] += 1
-        if result["status"] == "available":
-            if plate in self.seen:  # some areas share a series
-                for row in s["found"]:
-                    if row["plate"] == plate:
-                        row["areas"].append(area)
-            else:
-                self.seen.add(plate)
-                s["found"].append({
-                    "plate": plate, "prefix": prefix, "number": number, "suffix": suffix,
-                    "areas": [area], "price": result["price"],
-                })
+        area["checked"] += 1
+        if result["status"] != "available":
+            # "closed" here means the series only comes with a suffix, so it was never a plate.
+            s["unavailable"] += result["status"] == "taken"
+            return True
+        for row in s["found"]:
+            if row["plate"] == plate:  # some areas share a series
+                row["areas"].append(name)
+                row["checked_at"] = time.time()
+                return True
+        s["found"].append({
+            "plate": plate, "prefix": prefix, "number": number, "suffix": suffix,
+            "areas": [name], "price": result["price"], "checked_at": time.time(),
+        })
         return True
 
 
@@ -365,11 +501,24 @@ def parse_numbers(text: str) -> list[str]:
 class SearchBody(BaseModel):
     digits: str
     areas: list[str] = []
+    prefixes: list[str] = []
     resume: bool = False
 
 
+def parse_prefixes(values: list[str]) -> list[str]:
+    prefixes = list(dict.fromkeys(v.strip().upper() for v in values if v.strip()))
+    if not all(re.fullmatch(r"[A-Z0-9]{1,12}", p) for p in prefixes):
+        raise HTTPException(422, "A plate prefix can only have letters and numbers, like VSF.")
+    return prefixes
+
+
 def snapshot() -> dict:
-    return {"state": finder.state, "note": finder.note, "search": finder.search}
+    s = finder.search
+    return {
+        "state": finder.state, "note": finder.note, "areas": finder.areas,
+        "resuming": finder.resume_on_login, "stopping": finder.stop and s["running"],
+        "search": {**s, "elapsed": finder.elapsed() if s["running"] else s["elapsed"]},
+    }
 
 
 @app.get("/")
@@ -392,7 +541,7 @@ async def login():
 
 @app.post("/api/search")
 async def start_search(body: SearchBody):
-    finder.start(parse_numbers(body.digits), body.areas, body.resume)
+    finder.start(parse_numbers(body.digits), body.areas, parse_prefixes(body.prefixes), body.resume)
     return snapshot()
 
 
@@ -403,9 +552,10 @@ async def stop_search():
 
 
 @app.get("/plates")
-async def plates(digits: str, area: str = ""):
+async def plates(digits: str, area: str = "", prefix: str = ""):
     """Search and wait for the answer. Nationwide takes a few minutes."""
-    finder.start(parse_numbers(digits), [area.upper()] if area else [], resume=False)
+    areas = [a.strip().upper() for a in area.split(",") if a.strip()]
+    finder.start(parse_numbers(digits), areas, parse_prefixes(prefix.split(",")), resume=False)
     await asyncio.shield(finder.job)
     return finder.search
 

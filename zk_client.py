@@ -24,6 +24,7 @@ COMMAND_HEAD = re.compile(r'^\["(\w+)",\["(\w+)"')
 WIDGET = re.compile(r"'(zul\.\w+\.\w+)','(\w+)',\{([^}]*)\}")
 WIDGET_ID = re.compile(r"\bid:'([^']*)'")
 WIDGET_LABEL = re.compile(r"\blabel:'([^']*)'")
+POPUP_TEXT = re.compile(r"'zul\.wgt\.Label','\w+',\{[^}]*\bvalue:'([^']+)'")
 LABEL_CHANGE = re.compile(r'\["setAttr",\["\w+","label","([^"]*)"\]\]')
 PRICE = re.compile(r"^[\d,]+\.\d\d$")
 
@@ -44,6 +45,7 @@ class Form:
     ids: dict[str, list[str]] = field(default_factory=dict)  # stable name -> uuids
     items: dict[str, list[tuple[str, str]]] = field(default_factory=dict)  # combobox -> (label, uuid)
     buttons: dict[str, str] = field(default_factory=dict)  # uuid -> label
+    filled: set[str] = field(default_factory=set)  # comboboxes the server has put items into
 
     @classmethod
     def from_page(cls, seed: dict) -> "Form":
@@ -90,6 +92,8 @@ class Form:
                 box = uuid
                 self.items[uuid] = []
             elif cls.endswith("Comboitem") and box:
+                if box == parent:
+                    self.filled.add(box)
                 self.items.setdefault(box, []).append((text, uuid))
             elif cls.endswith("Button"):
                 self.buttons[uuid] = text.strip()
@@ -101,6 +105,14 @@ class Form:
                 return found
         return []
 
+    def series(self) -> list[str]:
+        """The page also has a summons search whose combobox shares this id. Only the
+        plate form's box is filled by the server when an area is picked."""
+        for uuid in self.ids.get("chooseComboBoxId", []):
+            if uuid in self.filled:
+                return [label.strip() for label, _ in self.items[uuid] if label.strip()]
+        return []
+
 
 class PlateClient:
     """`post(body, sequence)` must send the body to /zkau and return (status, text)."""
@@ -110,6 +122,7 @@ class PlateClient:
         self._post = post
         self._sequence = 400
         self.requests = 0
+        self.last_popup = ""  # raw text of the latest popup, for technical details
 
     # ---- low level ---------------------------------------------------------
 
@@ -167,6 +180,7 @@ class PlateClient:
         for cls, uuid, props in WIDGET.findall(reply):
             label = WIDGET_LABEL.search(props)
             if cls.endswith("Button") and label and label.group(1).strip() == "Tutup":
+                self.last_popup = " ".join(POPUP_TEXT.findall(reply))
                 await self._send(self._click(uuid))
                 return meaning or "unknown"
         return meaning
@@ -192,7 +206,7 @@ class PlateClient:
         meaning = await self._popup(await self._choose("plateAreaComboBoxId", area))
         if meaning == "no_series":
             return []
-        prefixes = self.form.labels("chooseComboBoxId")
+        prefixes = self.form.series()
         if not prefixes:
             raise FormLost(f"no series came back for {area}")
         return prefixes
@@ -208,6 +222,7 @@ class PlateClient:
 
     async def search(self, area: str, prefix: str, suffix: str, number: str) -> dict:
         """One plate. status: available, taken, closed or unknown."""
+        self.last_popup = ""
         await self._choose("seriesCategoryComboBoxId", CATEGORY)
         meaning = await self._popup(await self._choose("plateAreaComboBoxId", area))
         if meaning:

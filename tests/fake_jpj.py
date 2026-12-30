@@ -16,15 +16,20 @@ AREAS = {
     "JOHOR": {"JL": ["J"]},
     "KELANTAN": {"DFU": []},
     "MUKAH": {"QMX": []},
+    "SELANGOR": {"MALAYSIA": []},
     "SIBU": {"QMX": []},
     "WILAYAH PERSEKUTUAN KUALA LUMPUR": {"VSF": [], "VSG": []},
     "WILAYAH PERSEKUTUAN PUTRAJAYA": {},
 }
-AVAILABLE = {"VSF 1234", "VSF 5678", "DFU 1234", "JL 5678 J", "QMX 5678"}
+# The page's summons search has a combobox with the same id as the series list.
+SUMMONS = ["Bayar Saman-Carian No.Pengenalan Lain", "Pembayaran Saman-Carian",
+           "No.Pendaftaran Kenderaan", "Pembayaran Saman-No.Saman/Notis"]
+AVAILABLE = {"VSF 1234", "VSF 5678", "DFU 1234", "JL 5678 J", "QMX 5678", "MALAYSIA 1234"}
 CLOSED = {"VSG"}
 
 app = FastAPI()
-state = {"logged_in": False, "booked": 0, "posts": 0, "stale_at": None, "expire_at": None}
+state = {"logged_in": False, "booked": 0, "posts": 0, "stale_at": None, "expire_at": None, "broken": "",
+         "captcha": "ABCDE", "captcha_seq": 0}
 counter = itertools.count(1)
 forms: dict[str, "Form"] = {}
 
@@ -70,7 +75,6 @@ class Form:
             {"cls": "zul.inp.Combobox", "uuid": self.box[k], "id": names[k], "label": "",
              "items": [[t, u] for u, t in self.items[k].items()]} for k in self.box
         ]
-        out.append({"cls": "zul.inp.Combobox", "uuid": uid(), "id": "chooseComboBoxId", "label": "", "items": []})
         out.append({"cls": "zul.inp.Intbox", "uuid": self.number, "id": "noIntBoxId", "label": "", "items": []})
         for u, i, label in ((self.find, "", "Cari"), (self.book, "bookingAndPayButtonId", "Seterusnya"),
                             (self.back, "backToButtonId", "Kembali")):
@@ -130,6 +134,8 @@ class Form:
             return self.popup("Sila lengkapkan maklumat")
         if AREAS[p["area"]][p["prefix"]] and not p["suffix"]:
             return self.popup("Siri tidak wujud")
+        if p["area"] == state["broken"]:
+            return self.popup("Ralat sistem")
         row = [p["prefix"], str(self.value)] + ([p["suffix"]] if p["suffix"] else [])
         if " ".join(row) not in AVAILABLE:
             return self.popup("No. Tempahan tidak wujud")
@@ -141,16 +147,37 @@ async def home():
     return RedirectResponse("/public/index.zul" if state["logged_in"] else "/public/login.zul")
 
 
+def login_page(modal: str = "") -> str:
+    box = (f'<div class="z-window-modal">{modal} '
+           '<button type="button" onclick="this.parentNode.remove()">Tutup</button></div>') if modal else ""
+    return f"""{box}<form method=post action=/public/dologin>
+<input type=radio name=kind value=citizen data-w=citizenPRId>
+<input name=username data-w=txtusername>
+<input type=password name=password data-w=txtpassword>
+<input name=captcha data-w=inputCaptchaId>
+<img src="/public/captcha.jpg?v={state['captcha_seq']}" width=10 height=10>
+<button id=in>Log Masuk</button></form>
+<script>window.zk={{Widget:{{$:e=>({{id:e.dataset.w}})}}}}</script>"""
+
+
+@app.get("/public/captcha.jpg")
+async def captcha_image():
+    return Response(b"fake-captcha", media_type="image/jpeg")
+
+
 @app.get("/public/login.zul")
 async def login():
-    return HTMLResponse("""<form method=post action=/public/dologin>
-<input type=radio data-w=citizenPRId><input data-w=txtusername><input type=password data-w=txtpassword>
-<input data-w=inputCaptchaId><button id=in>Log Masuk</button></form>
-<script>window.zk={Widget:{$:e=>({id:e.dataset.w})}}</script>""")
+    return HTMLResponse(login_page())
 
 
 @app.post("/public/dologin")
-async def dologin():
+async def dologin(request: Request):
+    form = {k: v[0] for k, v in parse_qs((await request.body()).decode(), keep_blank_values=True).items()}
+    if str(form.get("captcha", "")).upper() != state["captcha"]:
+        state["captcha_seq"] += 1
+        return HTMLResponse(login_page("Kod sekuriti tidak SAH!"))
+    if form.get("username") != "test-id" or form.get("password") != "test-pass":
+        return HTMLResponse(login_page("ID Pengguna atau Kata Laluan tidak sah"))
     state["logged_in"] = True
     return RedirectResponse("/public/index.zul", 303)
 
@@ -179,7 +206,9 @@ async def idle():
 async def newform():
     form = Form()
     forms[form.desktop] = form
-    return {"desktop": form.desktop, "widgets": form.tree()}
+    summons = {"cls": "zul.inp.Combobox", "uuid": uid(), "id": "chooseComboBoxId", "label": "",
+               "items": [[label, uid()] for label in SUMMONS]}
+    return {"desktop": form.desktop, "widgets": [summons, *form.tree()]}
 
 
 @app.post("/public/zkau")

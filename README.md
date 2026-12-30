@@ -4,13 +4,13 @@ Finds available JPJ plates (fixed-price current series) for any digits, in every
 
 ## Set up once
 
-You need Python 3.10 or newer and Google Chrome.
+You need Python 3.14 and Google Chrome.
 
 ```bash
 make setup    # creates .venv and a private .env
 ```
 
-Optional: put your IC number in `JPJ_ID` and your password in `JPJ_PASSWORD` in `.env`. Skip it and you type them in the login window instead.
+Optional: put your IC number in `JPJ_ID` and your password in `JPJ_PASSWORD` in `.env`. The app fills the login form, reads the CAPTCHA and logs in by itself. Skip it and the login window stays for you to type in.
 
 ## Run
 
@@ -18,22 +18,31 @@ Optional: put your IC number in `JPJ_ID` and your password in `JPJ_PASSWORD` in 
 make run
 ```
 
-1. A Chrome window opens on the JPJ login page. Type the CAPTCHA and log in. If you skipped `.env`, type your ID and password too.
+1. A Chrome window opens on the JPJ login page. If `.env` has your ID and password, the app fills them in, reads the CAPTCHA and presses Log Masuk. A wrong CAPTCHA read is retried a few times; after that the form is left for you to finish by hand.
 2. The window goes black once the app has the session. Leave it open.
 3. Open http://127.0.0.1:8000, enter your numbers and press **Search**.
 
 If JPJ logs you out mid-search, the login window opens again. Log in and the search continues with the answers it already has.
 
-If you close the login window, press **Log in to JPJ** in the app to reopen it.
+If you close the login window, press **Connect** in the app to reopen it.
 
 ## API
 
 ```bash
 curl "http://127.0.0.1:8000/plates?digits=1234,5678"
-curl "http://127.0.0.1:8000/plates?digits=1234&area=johor"
+curl "http://127.0.0.1:8000/plates?digits=1234&area=johor,kedah&prefix=J"
 ```
 
 It replies when the search ends. `complete: false` means some plates weren't checked: see `error` and `unknown`.
+
+## What the answers mean
+
+| Answer | Meaning |
+|---|---|
+| Available | JPJ showed this exact plate with a price |
+| Confirmed unavailable | JPJ said the number isn't on offer, or the series isn't open |
+| Not checked yet | The search hasn't reached that area |
+| Could not be verified | JPJ gave no clear answer. **Retry failed checks** redoes only those areas |
 
 ## Good to know
 
@@ -48,6 +57,7 @@ It replies when the search ends. `complete: false` means some plates weren't che
 | File | Job |
 |---|---|
 | `zk_client.py` | Speaks JPJ's `/zkau` format and tracks the changing ids |
+| `captcha.py` | Reads the login CAPTCHA image |
 | `app.py` | Login window, search loop and API |
 | `index.html` | The page |
-| `tests/` | Fake JPJ site and an end-to-end check: `make test` |
+| `tests/` | Fake JPJ site, an end-to-end check, and a check of every page state: `make test` |
