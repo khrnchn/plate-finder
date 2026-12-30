@@ -397,7 +397,7 @@ document.addEventListener('keydown', e => {
 $('form').onsubmit = async e => {
   e.preventDefault();
   if ($('digits').value.trim()) { addNumbers($('digits').value); if (!$('problem').hidden) return; }
-  if (!app || app.state !== 'ready' || app.search.running) return;
+  if (!app || app.state !== 'ready' || app.search.running || app.search.queued) return;
   if (!draft.numbers.length) { problem('Enter a number first.'); return $('digits').focus(); }
   const same = r => JSON.stringify([r.numbers, r.areas, r.prefix]) === JSON.stringify([draft.numbers, draft.areas, draft.prefix]);
   if (await act('/api/search', { digits: draft.numbers.join(' '), areas: draft.areas, prefixes: draft.prefix.split(/[\s,]+/).filter(Boolean) })) {
@@ -443,26 +443,28 @@ function setText(id, text) { if ($(id).textContent !== text) $(id).textContent =
 
 function draw() {
   const state = down ? 'down' : app.state, s = app?.search;
-  const running = !down && s?.running, resuming = !down && app.resuming, searched = !!s?.numbers.length;
-  const [tone, label] = running ? ['ok', 'mySIKAP connected'] : resuming && state !== 'ready' ? ['warn', 'Session expired'] : {
+  const running = !down && s?.running, queued = !down && s?.queued, busy = running || queued;
+  const resuming = !down && app.resuming, searched = !!s?.numbers.length;
+  const [tone, label] = queued ? ['warn', 'Waiting to search'] : running ? ['ok', 'mySIKAP connected'] : resuming && state !== 'ready' ? ['warn', 'Session expired'] : {
     down: ['bad', 'App stopped'], offline: ['', 'Not connected'], login: ['warn', 'Waiting for login'],
     opening: ['warn', 'Connecting'], ready: ['ok', 'mySIKAP connected'], expired: ['warn', 'Session expired'],
   }[state];
   $('dot').className = 'dot ' + tone;
   setText('session', label);
   $('login').hidden = !['offline', 'expired'].includes(state);
-  $('go').disabled = state !== 'ready' || running;
+  $('go').disabled = state !== 'ready' || busy;
   document.body.classList.toggle('searched', searched);
-  drawNotice(running ? 'running' : state, resuming, searched);
+  drawNotice(queued ? 'queued' : running ? 'running' : state, resuming, searched);
   $('progress').hidden = !searched;
-  if (searched) drawProgress(s, running, state, resuming);
-  drawResults(s, running);
+  if (searched) drawProgress(s, running, state, resuming, queued);
+  drawResults(s, busy);
 }
 
 let noticed = '';
 function drawNotice(state, resuming, searched) {
   const [title, text] =
     state === 'down' ? ['Plate Finder has stopped.', 'Start it again with "make run" in its folder. This page reconnects by itself.'] :
+    state === 'queued' ? ['Waiting for another search to finish.', 'Yours starts automatically when the current search ends.'] :
     resuming && state === 'offline' ? ['The login window closed.', 'Press Connect and log in to continue the search.'] :
     resuming && ['login', 'opening', 'expired'].includes(state) ? ['Log in again in the mySIKAP window.', 'The search then continues where it stopped.'] :
     state === 'offline' ? ['Connect to mySIKAP to search.', `${app.note ? app.note + ' ' : ''}Press Connect, then log in in the Chrome window that opens.`] :
@@ -476,23 +478,25 @@ function drawNotice(state, resuming, searched) {
 }
 
 let detailed = '';
-function drawProgress(s, running, state, resuming) {
+function drawProgress(s, running, state, resuming, queued) {
   const count = state => s.areas.filter(a => a.state === state).length;
   const pending = count('pending'), retry = count('retry'), done = count('done'), total = s.areas_total;
-  const broke = s.error && !resuming && !running;
+  const active = running || queued;
+  const broke = s.error && !resuming && !active;
   // Every number here counts areas that gave a full answer, so it only ever goes up, also while retrying.
   const checked = `${done} of ${many(total, 'area')} checked`;
-  const finished = !running && !pending;
-  $('progress').className = running ? 'running' : s.complete ? 'complete' : '';
-  setText('lead', running ? (app.stopping ? 'Stopping' : s.current ? `Checking ${nice(s.current)}` : 'Starting') :
+  const finished = !active && !pending;
+  $('progress').className = active ? 'running' : s.complete ? 'complete' : '';
+  setText('lead', queued ? 'Waiting for another search to finish' :
+    running ? (app.stopping ? 'Stopping' : s.current ? `Checking ${nice(s.current)}` : 'Starting') :
     s.complete ? `Checked ${total === 1 ? nice(s.areas[0].name) : `all ${total} areas`}` :
     finished ? 'Finished' : resuming ? 'Session expired' : broke ? 'Search interrupted' : 'Stopped');
   $('stats').replaceChildren(...[
     s.complete ? null : checked, finished ? null : `${s.found.length} ${s.found.length === 1 ? 'match' : 'matches'}`, clock(s.elapsed),
   ].filter(Boolean).map(text => h('span', {}, text)),
     ...(retry ? [h('span', { className: 'warn' }, `${many(retry, 'area')} ${retry === 1 ? 'requires' : 'require'} retry`)] : []));
-  $('stop').hidden = !running; $('stop').disabled = !!app.stopping;
-  $('resume').hidden = running || s.complete || state !== 'ready';
+  $('stop').hidden = !active; $('stop').disabled = !!app.stopping;
+  $('resume').hidden = active || s.complete || state !== 'ready';
   setText('resume', pending ? 'Resume' : 'Retry');
   $('bar').max = total || 1; $('bar').value = done;
 

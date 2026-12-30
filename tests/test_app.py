@@ -187,6 +187,36 @@ async def main():
         finder.search_starts_by_ip.pop("127.0.0.1", None)
         print("ok  search rate limit rejects bursts")
 
+        finder_app.PAUSE = 0.3
+        await look_for("1234", "5678")
+        await until(lambda: finder.search["running"])
+        other = await browser.new_context()
+        other_page = await other.new_page()
+        await other_page.goto("http://127.0.0.1:8902/")
+        other_sid = await other_page.evaluate("JSON.parse(localStorage.getItem('sid'))")
+        r = await other_page.evaluate(
+            """async sid => {
+                const r = await fetch('/api/search', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-Plate-Session': sid },
+                    body: JSON.stringify({ digits: '1234', areas: ['KELANTAN'], prefixes: [] }),
+                });
+                return [r.status, await r.json()];
+            }""",
+            other_sid,
+        )
+        assert r[0] == 200 and r[1]["search"]["queued"], r
+        assert finder.search_owner == mine_sid and finder.search["running"]
+        await other_page.get_by_text("Waiting for another search to finish", exact=True).wait_for()
+        await ui.click("#stop")
+        await until(lambda: finder.search_owner == other_sid and finder.search["running"])
+        await until(lambda: finder.search["complete"])
+        assert [x["plate"] for x in finder.search["found"]] == ["DFU 1234"], finder.search
+        await other.close()
+        finder_app.PAUSE = 0
+        print("ok  a second search waits its turn and starts automatically")
+        await look_for("1234", "5678")
+
         form = finder.client.form
         book = next(u for u, label in form.buttons.items() if label == "Seterusnya")
         try:

@@ -101,6 +101,7 @@ class Finder:
         self.search = self._new_search([], [], [])
         self.search_owner = ""
         self.sessions: dict[str, dict] = {}
+        self.queue = deque()
         self.search_starts = deque()
         self.search_starts_by_ip: dict[str, deque] = {}
 
@@ -108,7 +109,7 @@ class Finder:
     def _new_search(numbers, only, prefixes):
         return {
             "numbers": numbers, "only": only, "prefixes": prefixes,
-            "running": False, "complete": False, "error": "", "elapsed": 0.0,
+            "running": False, "queued": False, "complete": False, "error": "", "elapsed": 0.0,
             "current": "", "areas_done": 0, "areas_total": 0,
             "areas": [],  # one per area. state: pending | searching | done | retry
             "checked": 0, "unavailable": 0, "found": [], "unknown": [],
@@ -159,10 +160,7 @@ class Finder:
             self.areas = await self.client.areas()
             self.state = "ready"
             if self.resume_on_login:
-                old = self.search
-                self.start(
-                    old["numbers"], old["only"], old["prefixes"], resume=True, owner=self.search_owner
-                )
+                self._start_search(self.search_owner)
         except Exception as error:
             self.state = "offline"
             closed = "closed" in str(error).lower()
@@ -372,6 +370,17 @@ class Finder:
                 if ip != client_ip and (not starts or starts[-1] <= cutoff):
                     del self.search_starts_by_ip[ip]
 
+    def _start_search(self, owner: str):
+        session = self.sessions[owner]
+        self.search = session["search"]
+        self.checked = session["checked"]
+        self.search_owner = owner
+        self.stop = self.resume_on_login = False
+        self.search.update(running=True, queued=False, error="")
+        started, before = time.monotonic(), self.search["elapsed"]
+        self.elapsed = lambda: before + time.monotonic() - started
+        self.job = asyncio.create_task(self._run())
+
     def start(
         self,
         numbers: list[str],
@@ -381,17 +390,23 @@ class Finder:
         client_ip: str = "",
         owner: str = "",
     ):
-        if self.job and not self.job.done():
-            raise HTTPException(409, "A search is already running. Try again shortly.")
         if self.state != "ready":
             raise HTTPException(409, "Log in to JPJ first.")
         missing = [a for a in only if a not in self.areas]
         if missing:
             raise HTTPException(422, "JPJ has no area called " + ", ".join(missing) + ".")
+        busy = bool(self.job and not self.job.done())
+        if busy and self.search_owner == owner and self.search["running"]:
+            raise HTTPException(409, "A search is already running.")
         session = self.sessions.get(owner)
         old = session["search"] if session else None
         same = old is not None and (old["numbers"], old["only"], old["prefixes"]) == (numbers, only, prefixes)
-        if not (resume and same and not old["complete"]):
+        if old is not None and old.get("queued"):
+            if resume and same:
+                return
+            raise HTTPException(409, "A search is already waiting to run.")
+        resuming = bool(resume and same and not old["complete"])
+        if not resuming:
             self._check_search_rate(client_ip)
             search = self._new_search(numbers, only, prefixes)
             search["areas"] = [
@@ -402,8 +417,9 @@ class Finder:
             checked = set()
             self.sessions[owner] = {"search": search, "checked": checked, "updated": time.time()}
             if len(self.sessions) > 200:
+                keep = {owner, self.search_owner, *self.queue}
                 stale = sorted(
-                    (sid for sid in self.sessions if sid not in (owner, self.search_owner)),
+                    (sid for sid in self.sessions if sid not in keep),
                     key=lambda sid: self.sessions[sid]["updated"],
                 )
                 for sid in stale[: len(self.sessions) - 200]:
@@ -412,18 +428,18 @@ class Finder:
             search = old
             checked = session["checked"]
             session["updated"] = time.time()
-        self.search = search
-        self.checked = checked
-        self.search_owner = owner
-        self.stop = self.resume_on_login = False
-        self.search.update(running=True, error="")
-        started, before = time.monotonic(), self.search["elapsed"]
-        self.elapsed = lambda: before + time.monotonic() - started
-        self.job = asyncio.create_task(self._run())
+        if busy:
+            search["queued"] = True
+            search["running"] = False
+            if owner not in self.queue:
+                self.queue.append(owner)
+            return
+        self._start_search(owner)
 
     async def _run(self):
         """Search every area that isn't done yet, so Resume and Retry are the same thing."""
         s = self.search
+        cancelled = False
         try:
             for area in s["areas"]:
                 if area["state"] == "done":
@@ -443,6 +459,7 @@ class Finder:
             self.resume_on_login = True
             self.connect()
         except asyncio.CancelledError:
+            cancelled = True
             raise
         except Exception as error:
             s["error"] = f"The search stopped early: {error}"
@@ -450,7 +467,14 @@ class Finder:
             for area in s["areas"]:
                 if area["state"] == "searching":
                     area["state"] = "pending"
-            s["running"], s["current"], s["elapsed"] = False, "", self.elapsed()
+            s["running"], s["queued"], s["current"], s["elapsed"] = False, False, "", self.elapsed()
+            if not cancelled and not self.resume_on_login:
+                while self.queue:
+                    owner = self.queue.popleft()
+                    session = self.sessions.get(owner)
+                    if session and session["search"].get("queued"):
+                        self._start_search(owner)
+                        break
 
     async def _search_area(self, area: dict) -> bool:
         """True when every series was visited, False when Stop cut it short."""
@@ -659,6 +683,11 @@ async def stop_search(request: Request):
     sid = request.state.sid
     if finder.search_owner == sid and finder.search["running"]:
         finder.stop = True
+    elif sid in finder.queue:
+        finder.queue = deque(owner for owner in finder.queue if owner != sid)
+        session = finder.sessions.get(sid)
+        if session:
+            session["search"]["queued"] = False
     return {"ok": True}
 
 
@@ -675,8 +704,14 @@ async def plates(request: Request, digits: str, area: str = "", prefix: str = ""
         client_ip=client_ip(request),
         owner=sid,
     )
-    await asyncio.shield(finder.job)
-    return snapshot(sid)["search"]
+    while True:
+        s = snapshot(sid)["search"]
+        if not (s["running"] or s["queued"]):
+            return s
+        job = finder.job
+        if not job or job.done():
+            return s
+        await asyncio.shield(job)
 
 
 if __name__ == "__main__":
