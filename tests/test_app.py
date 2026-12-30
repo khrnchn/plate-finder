@@ -89,6 +89,16 @@ async def main():
         await ui.keyboard.press("Escape")
         print("ok  the page shows and filters results")
 
+        other = await browser.new_context()
+        other_page = await other.new_page()
+        await other_page.goto("http://127.0.0.1:8902/")
+        status = await other_page.evaluate("fetch('/api/status').then(r => r.json())")
+        assert status["search"]["numbers"] == [] and status["search"]["found"] == [], status
+        mine = await ui.evaluate("fetch('/api/status').then(r => r.json())")
+        assert mine["search"]["numbers"] == ["1234", "5678"] and mine["search"]["found"], mine
+        await other.close()
+        print("ok  searches are isolated per browser")
+
         fake["stale_at"] = fake["posts"] + 20
         await look_for("5678")
         await until(lambda: not finder.search["running"])

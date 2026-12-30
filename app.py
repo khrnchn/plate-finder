@@ -3,6 +3,7 @@
 import asyncio
 import os
 import re
+import secrets
 import time
 from collections import deque
 from contextlib import asynccontextmanager
@@ -30,6 +31,7 @@ SEARCH_LIMIT_PER_IP = int(os.environ.get("SEARCH_LIMIT_PER_IP", "10"))
 SEARCH_LIMIT_PER_IP_WINDOW = int(os.environ.get("SEARCH_LIMIT_PER_IP_WINDOW", "600"))
 SEARCH_LIMIT_GLOBAL = int(os.environ.get("SEARCH_LIMIT_GLOBAL", "60"))
 SEARCH_LIMIT_GLOBAL_WINDOW = int(os.environ.get("SEARCH_LIMIT_GLOBAL_WINDOW", "3600"))
+SESSION_COOKIE = "pf_sid"
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 
 
@@ -96,6 +98,8 @@ class Finder:
         self._login_tried = False
         self.areas: list[str] = []
         self.search = self._new_search([], [], [])
+        self.search_owner = ""
+        self.sessions: dict[str, dict] = {}
         self.search_starts = deque()
         self.search_starts_by_ip: dict[str, deque] = {}
 
@@ -155,7 +159,9 @@ class Finder:
             self.state = "ready"
             if self.resume_on_login:
                 old = self.search
-                self.start(old["numbers"], old["only"], old["prefixes"], resume=True)
+                self.start(
+                    old["numbers"], old["only"], old["prefixes"], resume=True, owner=self.search_owner
+                )
         except Exception as error:
             self.state = "offline"
             closed = "closed" in str(error).lower()
@@ -365,26 +371,49 @@ class Finder:
                 if ip != client_ip and (not starts or starts[-1] <= cutoff):
                     del self.search_starts_by_ip[ip]
 
-    def start(self, numbers: list[str], only: list[str], prefixes: list[str], resume: bool, client_ip: str = ""):
+    def start(
+        self,
+        numbers: list[str],
+        only: list[str],
+        prefixes: list[str],
+        resume: bool,
+        client_ip: str = "",
+        owner: str = "",
+    ):
         if self.job and not self.job.done():
-            raise HTTPException(409, "A search is already running.")
+            raise HTTPException(409, "A search is already running. Try again shortly.")
         if self.state != "ready":
             raise HTTPException(409, "Log in to JPJ first.")
         missing = [a for a in only if a not in self.areas]
         if missing:
             raise HTTPException(422, "JPJ has no area called " + ", ".join(missing) + ".")
-        old = self.search
-        same = (old["numbers"], old["only"], old["prefixes"]) == (numbers, only, prefixes)
-        new = not (resume and same and not old["complete"])
-        if new:
+        session = self.sessions.get(owner)
+        old = session["search"] if session else None
+        same = old is not None and (old["numbers"], old["only"], old["prefixes"]) == (numbers, only, prefixes)
+        if not (resume and same and not old["complete"]):
             self._check_search_rate(client_ip)
-            self.search = self._new_search(numbers, only, prefixes)
-            self.search["areas"] = [
+            search = self._new_search(numbers, only, prefixes)
+            search["areas"] = [
                 {"name": name, "state": "pending", "checked": 0, "series_done": 0, "series_total": 0}
                 for name in only or self.areas
             ]
-            self.search["areas_total"] = len(self.search["areas"])
-            self.checked: set[tuple] = set()
+            search["areas_total"] = len(search["areas"])
+            checked = set()
+            self.sessions[owner] = {"search": search, "checked": checked, "updated": time.time()}
+            if len(self.sessions) > 200:
+                stale = sorted(
+                    (sid for sid in self.sessions if sid not in (owner, self.search_owner)),
+                    key=lambda sid: self.sessions[sid]["updated"],
+                )
+                for sid in stale[: len(self.sessions) - 200]:
+                    del self.sessions[sid]
+        else:
+            search = old
+            checked = session["checked"]
+            session["updated"] = time.time()
+        self.search = search
+        self.checked = checked
+        self.search_owner = owner
         self.stop = self.resume_on_login = False
         self.search.update(running=True, error="")
         started, before = time.monotonic(), self.search["elapsed"]
@@ -529,7 +558,18 @@ async def only_this_app(request: Request, call_next):
         # Links opened from chat apps arrive as cross-site GETs; only block state-changing calls.
         if request.method not in ("GET", "HEAD") or request.url.path == "/plates":
             return JSONResponse({"detail": "Open the app directly."}, status_code=403)
-    return await call_next(request)
+    sid = request.cookies.get(SESSION_COOKIE, "")
+    new_session = not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", sid)
+    if new_session:
+        sid = secrets.token_urlsafe(24)
+    request.state.sid = sid
+    response = await call_next(request)
+    if new_session:
+        secure = request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
+        response.set_cookie(
+            SESSION_COOKIE, sid, max_age=30 * 86400, httponly=True, samesite="lax", secure=secure
+        )
+    return response
 
 
 def parse_numbers(text: str) -> list[str]:
@@ -553,12 +593,19 @@ def parse_prefixes(values: list[str]) -> list[str]:
     return prefixes
 
 
-def snapshot() -> dict:
-    s = finder.search
+def snapshot(sid: str) -> dict:
+    session = finder.sessions.get(sid)
+    s = session["search"] if session else Finder._new_search([], [], [])
+    running = s["running"]
+    mine = finder.search_owner == sid
     return {
         "state": finder.state, "note": finder.note, "areas": finder.areas,
-        "resuming": finder.resume_on_login, "stopping": finder.stop and s["running"],
-        "search": {**s, "elapsed": finder.elapsed() if s["running"] else s["elapsed"]},
+        "resuming": bool(mine and finder.resume_on_login),
+        "stopping": bool(mine and finder.stop and running),
+        "search": {
+            **s,
+            "elapsed": finder.elapsed() if mine and running and finder.search is s else s["elapsed"],
+        },
     }
 
 
@@ -568,8 +615,8 @@ async def home():
 
 
 @app.get("/api/status")
-async def status():
-    return snapshot()
+async def status(request: Request):
+    return snapshot(request.state.sid)
 
 
 def client_ip(request: Request) -> str:
@@ -593,15 +640,23 @@ async def login():
 
 @app.post("/api/search")
 async def start_search(request: Request, body: SearchBody):
+    sid = request.state.sid
     finder.start(
-        parse_numbers(body.digits), body.areas, parse_prefixes(body.prefixes), body.resume, client_ip(request)
+        parse_numbers(body.digits),
+        body.areas,
+        parse_prefixes(body.prefixes),
+        body.resume,
+        client_ip(request),
+        owner=sid,
     )
-    return snapshot()
+    return snapshot(sid)
 
 
 @app.post("/api/stop")
-async def stop_search():
-    finder.stop = True
+async def stop_search(request: Request):
+    sid = request.state.sid
+    if finder.search_owner == sid and finder.search["running"]:
+        finder.stop = True
     return {"ok": True}
 
 
@@ -609,9 +664,17 @@ async def stop_search():
 async def plates(request: Request, digits: str, area: str = "", prefix: str = ""):
     """Search and wait for the answer. Nationwide takes a few minutes."""
     areas = [a.strip().upper() for a in area.split(",") if a.strip()]
-    finder.start(parse_numbers(digits), areas, parse_prefixes(prefix.split(",")), resume=False, client_ip=client_ip(request))
+    sid = request.state.sid
+    finder.start(
+        parse_numbers(digits),
+        areas,
+        parse_prefixes(prefix.split(",")),
+        resume=False,
+        client_ip=client_ip(request),
+        owner=sid,
+    )
     await asyncio.shield(finder.job)
-    return finder.search
+    return snapshot(sid)["search"]
 
 
 if __name__ == "__main__":
