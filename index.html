@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plate finder</title>
+<style>
+:root{--road:#e9ebe6;--ink:#1b1d1b;--soft:#5d635c;--line:#c6cbc1;--panel:#f7f8f5;--go:#0b6b3a;--warn:#8a4b00;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--road);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:32px 20px 64px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:28px}
+h1{font-size:20px;margin:0}
+.session{display:flex;align-items:center;gap:12px;color:var(--soft)}
+button{font:600 15px system-ui,sans-serif;border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:6px;padding:10px 16px;cursor:pointer}
+button.main{background:var(--go);border-color:var(--go);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid #2f7fd1;outline-offset:2px}
+form{display:flex;gap:12px;align-items:stretch;flex-wrap:wrap}
+.entry{flex:1 1 320px;background:#111;border-radius:10px;padding:8px 20px;box-shadow:inset 0 0 0 3px #111,inset 0 0 0 4px #555}
+.entry label{display:block;color:#b9beb6;font-size:14px}
+.entry input{width:100%;background:none;border:0;color:#fff;font:700 44px/1.15 "Arial Narrow",Arial,sans-serif;letter-spacing:.06em;outline:none}
+.entry:focus-within{outline:3px solid #2f7fd1;outline-offset:2px}
+.entry input::placeholder{color:#686d66}
+form .main{font-size:18px;padding:0 28px;min-height:56px}
+[hidden]{display:none!important}
+.msg{margin:16px 0 0;padding:12px 16px;border-radius:6px;background:var(--panel);border:1px solid var(--line)}
+.msg.warn{border-color:var(--warn);color:var(--warn)}
+.progress{margin-top:20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+progress{flex:1 1 200px;height:10px;accent-color:var(--go)}
+.tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:32px 0 14px}
+h2{font-size:18px;margin:0}
+.tools input{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);width:min(100%,260px)}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.plate{background:#111;color:#fff;border-radius:6px;text-align:center;font:700 32px/1 "Arial Narrow",Arial,sans-serif;letter-spacing:.05em;padding:14px 6px;white-space:nowrap}
+.where{margin-top:10px;font-size:15px;overflow-wrap:anywhere}
+.price{color:var(--soft);font-size:15px}
+footer{margin-top:36px;color:var(--soft);font-size:15px;max-width:64ch}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Plate finder</h1>
+  <div class="session"><span id="session" role="status">Connecting…</span><button id="login" type="button" hidden>Log in to JPJ</button></div>
+</header>
+
+<form id="form">
+  <div class="entry"><label for="digits">Numbers to find, up to 5</label>
+  <input id="digits" inputmode="numeric" autocomplete="off" placeholder="2972 8454" required></div>
+  <button class="main" id="go">Search</button>
+  <button id="stop" type="button" hidden>Stop</button>
+  <button id="resume" type="button" hidden>Continue</button>
+</form>
+<p class="msg warn" id="error" role="alert" hidden></p>
+<div class="progress" id="progress" hidden><progress id="bar" max="1" value="0" aria-label="Areas searched"></progress><span id="where"></span></div>
+
+<section id="results" hidden>
+  <div class="tools"><h2 id="count"></h2><input id="filter" type="search" placeholder="Filter by letters or area" aria-label="Filter results"></div>
+  <ul id="list"></ul>
+  <p class="msg warn" id="unknown" hidden></p>
+</section>
+
+<footer>This only searches. A plate shown here isn't reserved and can be sold at any time. Buy it yourself on mySIKAP.</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const SESSION = {
+  offline: 'Not logged in', login: 'Log in and type the CAPTCHA in the JPJ window',
+  opening: 'Opening the search form…', ready: 'Logged in', expired: 'JPJ logged you out',
+};
+let last = null, drawn = '';
+
+async function call(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  if (!r.ok) {
+    const { detail } = await r.json().catch(() => ({}));
+    throw Error(typeof detail === 'string' ? detail : 'That request failed.');
+  }
+}
+function showError(text) { $('error').textContent = text; $('error').hidden = !text; }
+
+function drawList() {
+  const s = last.search, q = $('filter').value.trim().toUpperCase();
+  const rows = s.found.filter(r => !q || r.plate.includes(q) || r.areas.some(a => a.includes(q)));
+  const key = JSON.stringify([q, s.found]);
+  $('count').textContent = q ? `${rows.length} of ${s.found.length} plates` :
+    s.found.length === 1 ? '1 plate available' : `${s.found.length} plates available`;
+  if (key === drawn) return;
+  drawn = key;
+  $('list').replaceChildren(...rows.map(r => {
+    const li = document.createElement('li');
+    for (const [cls, text] of [['plate', r.plate], ['where', r.areas.join(' / ')], ['price', 'RM' + r.price]]) {
+      const d = document.createElement('div'); d.className = cls; d.textContent = text; li.append(d);
+    }
+    return li;
+  }));
+}
+
+function draw() {
+  const { state, note, search: s } = last;
+  $('session').textContent = note || SESSION[state];
+  $('login').hidden = !['offline', 'expired'].includes(state);
+  $('go').hidden = s.running; $('stop').hidden = !s.running;
+  $('go').disabled = state !== 'ready';
+  $('resume').hidden = s.running || s.complete || !s.numbers.length || state !== 'ready';
+  $('progress').hidden = !s.running;
+  $('bar').max = s.areas_total || 1; $('bar').value = s.areas_done;
+  $('where').textContent = `${s.areas_done} of ${s.areas_total || '…'} areas. ${s.current}`;
+  $('results').hidden = !s.numbers.length;
+  $('unknown').hidden = !s.unknown.length;
+  $('unknown').textContent = s.unknown.length ?
+    'No clear answer for: ' + s.unknown.map(u => `${u.plate} (${u.area})`).join(', ') + '. Press Continue to try these again.' : '';
+  drawList();
+}
+
+let lastServerError = '';
+async function poll() {
+  try {
+    last = await (await fetch('/api/status')).json();
+    if (last.search.error !== lastServerError) showError(lastServerError = last.search.error);
+    draw();
+  } catch { $('session').textContent = 'The app has stopped. Run python app.py again.'; }
+}
+async function act(path, body) { showError(''); lastServerError = ''; try { await call(path, body); } catch (e) { showError(e.message); } await poll(); }
+
+$('login').onclick = () => act('/api/login');
+$('stop').onclick = () => act('/api/stop');
+$('resume').onclick = () => act('/api/search', { digits: last.search.numbers.join(' '), areas: last.search.only, resume: true });
+$('form').onsubmit = e => { e.preventDefault(); if (last && !last.search.running) act('/api/search', { digits: $('digits').value }); };
+$('filter').oninput = drawList;
+poll(); setInterval(poll, 1000);
+</script>
+</body>
+</html>
