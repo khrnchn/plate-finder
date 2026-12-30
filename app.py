@@ -25,6 +25,7 @@ HEADLESS = os.environ.get("HEADLESS") == "1"  # only for the tests
 PAUSE = float(os.environ.get("PAUSE", "0.5"))  # seconds between searches: be nice to JPJ
 LOGIN_MINUTES = 10
 CAPTCHA_ATTEMPTS = 4
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 
 
 def read_env() -> dict[str, str]:
@@ -106,10 +107,13 @@ class Finder:
     async def _launch(self):
         await self._close()
         self.playwright = self.playwright or await async_playwright().start()
-        try:
-            self.browser = await self.playwright.chromium.launch(channel="chrome", headless=HEADLESS)
-        except BrowserError:
-            self.browser = await self.playwright.chromium.launch(headless=HEADLESS)
+        if HEADLESS:
+            self.browser = await self.playwright.chromium.launch(headless=True)
+        else:
+            try:
+                self.browser = await self.playwright.chromium.launch(channel="chrome", headless=False)
+            except BrowserError:
+                self.browser = await self.playwright.chromium.launch(headless=False)
         self.context = await self.browser.new_context(viewport={"width": 1280, "height": 800})
         self.page = await self.context.new_page()
 
@@ -164,6 +168,8 @@ class Finder:
         env = read_env()
         if not (env.get("JPJ_ID") and env.get("JPJ_PASSWORD")):
             self._login_tried = True
+            if HEADLESS:
+                raise RuntimeError("JPJ_ID and JPJ_PASSWORD are not set.")
             return
         found = {}
         for name in ("citizenPRId", "txtusername", "txtpassword", "inputCaptchaId"):
@@ -206,9 +212,13 @@ class Finder:
             if outcome == "ok":
                 return
             if outcome != "captcha":
+                if HEADLESS:
+                    raise RuntimeError("JPJ login failed (check JPJ_ID and JPJ_PASSWORD).")
                 return  # wrong ID or password, or something else: leave it for the person
             await self._dismiss_modal()
             await self._wait_new_captcha(src)
+        if HEADLESS:
+            raise RuntimeError("JPJ login failed after retrying the CAPTCHA.")
 
     async def _wait_login(self, src: str) -> str:
         loop = asyncio.get_running_loop()
@@ -480,7 +490,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Plate finder", lifespan=lifespan)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 
 @app.middleware("http")
