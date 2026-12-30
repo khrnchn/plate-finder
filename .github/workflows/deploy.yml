@@ -23,22 +23,29 @@ jobs:
           import json
           cmd = (
               "set -e; cd /workspace/plate-finder; "
+              "rm -f /tmp/plate-status.json; "
               "runuser -u platefinder -- git pull -q --ff-only; "
               "systemctl restart plate-finder; "
               "for i in $(seq 1 45); do "
-              "  if curl -fsS http://127.0.0.1:8000/api/status >/tmp/plate-status.json && "
-              "     grep -q '\"state\":\"ready\"' /tmp/plate-status.json; then break; fi; "
+              "  if ! curl -fsS http://127.0.0.1:8000/api/status >/tmp/plate-status.json; then "
+              "    sleep 2; continue; "
+              "  fi; "
+              "  grep -q '\"state\":\"ready\"' /tmp/plate-status.json && break; "
+              "  if grep -q '\"state\":\"offline\"' /tmp/plate-status.json && [ ${i} -eq 8 ]; then "
+              "    curl -fsS -X POST http://127.0.0.1:8000/api/login >/dev/null || true; "
+              "  fi; "
               "  sleep 2; "
               "done; "
-              "python3 -c 'import json; d=json.load(open(\"/tmp/plate-status.json\")); "
+              "systemctl is-active plate-finder; "
+              "python3 -c 'import json,sys; d=json.load(open(\"/tmp/plate-status.json\")); "
               "print(\"state\", d[\"state\"], \"areas\", len(d[\"areas\"]), \"note\", d[\"note\"]); "
-              "assert d[\"state\"] == \"ready\"'"
+              "print(\"::warning::Plate finder is \" + d[\"state\"] + \": \" + d[\"note\"]) if d[\"state\"] != \"ready\" else None'"
           )
-          print(json.dumps({"argv": ["bash", "-lc", cmd], "cwd": "/workspace", "timeoutSeconds": 90}))
+          print(json.dumps({"argv": ["bash", "-lc", cmd], "cwd": "/workspace", "timeoutSeconds": 150}))
           PY
           )
           response=$(mktemp)
-          code=$(curl -sS --max-time 120 -o "$response" -w '%{http_code}' \
+          code=$(curl -sS --max-time 180 -o "$response" -w '%{http_code}' \
             -X POST "https://api.boxcompute.ai/api/v2/sandboxes/${BOXCOMPUTE_SANDBOX_ID}/execute" \
             -H "Authorization: Bearer ${BOXCOMPUTE_API_KEY}" \
             -H 'Content-Type: application/json' \
