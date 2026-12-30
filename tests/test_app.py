@@ -48,8 +48,6 @@ async def main():
         assert await ui.locator("#go").is_disabled()
 
         async def log_in():
-            fake["logged_in"] = False
-            await ui.click("#login")
             await until(lambda: finder.state == "login" and finder.page and "login" in finder.page.url)
             loop = finder.page._impl_obj._loop
             await asyncio.sleep(1.5)
@@ -60,7 +58,7 @@ async def main():
             await until(lambda: finder.state == "ready")
 
         await log_in()
-        print("ok  fills ID and password, leaves the CAPTCHA to the person, then opens the form")
+        print("ok  opens the login window by itself, fills ID and password, leaves the CAPTCHA to the person, then opens the form")
         await asyncio.sleep(6)
         assert fake["logged_in"], "the page's idle timer still reached the server"
         print("ok  the page's idle timer can't end the session")
@@ -94,16 +92,14 @@ async def main():
         fake["expire_at"] = fake["posts"] + 45
         await ui.fill("#digits", "1234 5678")
         await ui.click("#go")
-        await until(lambda: finder.state == "expired" and not finder.search["running"])
+        await until(lambda: finder.resume_on_login and not finder.search["running"])
         assert not finder.search["complete"] and finder.search["found"] and "logged you out" in finder.search["error"]
         partial = finder.search["checked"]
-        await ui.wait_for_selector("#login:visible")
         await log_in()
-        await ui.click("#resume")
         await until(lambda: finder.search["complete"])
         assert {r["plate"] for r in finder.search["found"]} == WANT
         assert len(finder.search["found"]) == len(WANT)
-        print(f"ok  a logout is reported as incomplete, and Continue finishes it ({partial} answers kept)")
+        print(f"ok  a logout is reported as incomplete, and logging in again finishes it ({partial} answers kept)")
 
         r = await ui.request.get("http://127.0.0.1:8902/plates?digits=1234&area=kelantan", timeout=60000)
         assert [x["plate"] for x in (await r.json())["found"]] == ["DFU 1234"]

@@ -56,10 +56,10 @@ If I haven't filled in the numbers, ask me for them first. Use https://github.co
 
 1. Clone the repo if it isn't here yet, and read README.md. It needs Python 3.10 or newer and Google Chrome.
 2. Run `make setup`, then keep `make run` going in the background.
-3. Ask me to open http://127.0.0.1:8000, press "Log in to JPJ", then solve the CAPTCHA and log in myself. Never ask for my IC number or password in chat, and don't read my .env file.
+3. A Chrome window opens on the JPJ login page. Ask me to solve the CAPTCHA and log in there myself. Never ask for my IC number or password in chat, and don't read my .env file.
 4. Check http://127.0.0.1:8000/api/status every few seconds until "state" is "ready".
 5. Run `curl "http://127.0.0.1:8000/plates?digits=NUMBERS"`, with my numbers separated by commas, up to 5 at a time. Add `&amp;area=johor` for one area only. A nationwide search takes several minutes, so allow a long timeout and run one search at a time.
-6. Show me a table of plate, area and price. If "complete" is false, tell me what is in "error" and "unknown". Don't call those plates unavailable.
+6. Show me a table of plate, area and price. If "complete" is false, tell me what is in "error" and "unknown". If JPJ logged me out, ask me to log in again. The search then continues by itself, so follow it at /api/status. Don't call those plates unavailable.
 
 Only search. Don't book or pay for anything, and don't shorten the pause between searches. I'll buy the plate myself on mySIKAP.</pre>
 

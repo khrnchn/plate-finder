@@ -74,6 +74,7 @@ class Finder:
         self.connecting: asyncio.Task | None = None
         self.job: asyncio.Task | None = None
         self.stop = False
+        self.resume_on_login = False
         self.search = self._new_search([], [])
 
     @staticmethod
@@ -122,6 +123,8 @@ class Finder:
             self.state, self.note = "login", ""
             await self._launch()
             await self._open_form(LOGIN_MINUTES * 60)
+            if self.resume_on_login:
+                self.start(self.search["numbers"], self.search["only"], resume=True)
         except Exception as error:
             self.state = "offline"
             closed = "closed" in str(error).lower()
@@ -231,7 +234,7 @@ class Finder:
             self.search = self._new_search(numbers, only)
             self.checked: set[tuple] = set()
             self.seen: set[str] = {""}
-        self.stop = False
+        self.stop = self.resume_on_login = False
         self.search.update(running=True, error="", areas_done=0, unknown=[])
         self.job = asyncio.create_task(self._run())
 
@@ -253,7 +256,9 @@ class Finder:
             s["complete"] = not s["unknown"]
         except SessionExpired:
             self.state, self.client = "expired", None
-            s["error"] = "JPJ logged you out before the search finished. Log in again, then press Continue."
+            s["error"] = "JPJ logged you out before the search finished. Log in again and it will continue."
+            self.resume_on_login = True
+            self.connect()
         except asyncio.CancelledError:
             raise
         except Exception as error:
@@ -333,6 +338,7 @@ finder = Finder()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    finder.connect()
     yield
     await finder.shutdown()
 

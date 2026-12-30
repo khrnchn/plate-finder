@@ -18,12 +18,13 @@ Optional: put your IC number in `JPJ_ID` and your password in `JPJ_PASSWORD` in 
 make run
 ```
 
-1. Open http://127.0.0.1:8000 and press **Log in to JPJ**.
-2. A Chrome window opens. Type the CAPTCHA and log in. If you skipped `.env`, type your ID and password too.
-3. The window goes black once the app has the session. Leave it open.
-4. Back in the app, enter your numbers and press **Search**.
+1. A Chrome window opens on the JPJ login page. Type the CAPTCHA and log in. If you skipped `.env`, type your ID and password too.
+2. The window goes black once the app has the session. Leave it open.
+3. Open http://127.0.0.1:8000, enter your numbers and press **Search**.
 
-If JPJ logs you out, log in again and press **Continue**. It keeps the answers it already has.
+If JPJ logs you out mid-search, the login window opens again. Log in and the search continues with the answers it already has.
+
+If you close the login window, press **Log in to JPJ** in the app to reopen it.
 
 ## API
 
