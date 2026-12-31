@@ -22,14 +22,26 @@ AREAS = {
     "WILAYAH PERSEKUTUAN PUTRAJAYA": {},
 }
 # The page's summons search has a combobox with the same id as the series list.
-SUMMONS = ["Bayar Saman-Carian No.Pengenalan Lain", "Pembayaran Saman-Carian",
-           "No.Pendaftaran Kenderaan", "Pembayaran Saman-No.Saman/Notis"]
+SUMMONS = [
+    "Bayar Saman-Carian No.Pengenalan Lain",
+    "Pembayaran Saman-Carian",
+    "No.Pendaftaran Kenderaan",
+    "Pembayaran Saman-No.Saman/Notis",
+]
 AVAILABLE = {"VSF 1234", "VSF 5678", "DFU 1234", "JL 5678 J", "QMX 5678", "MALAYSIA 1234"}
 CLOSED = {"VSG"}
 
 app = FastAPI()
-state = {"logged_in": False, "booked": 0, "posts": 0, "stale_at": None, "expire_at": None, "broken": "",
-         "captcha": "ABCDE", "captcha_seq": 0}
+state = {
+    "logged_in": False,
+    "booked": 0,
+    "posts": 0,
+    "stale_at": None,
+    "expire_at": None,
+    "broken": "",
+    "captcha": "ABCDE",
+    "captcha_seq": 0,
+}
 counter = itertools.count(1)
 forms: dict[str, "Form"] = {}
 
@@ -50,7 +62,10 @@ class Form:
         self.cells = [uid() for _ in range(4)]
         self.items = {
             "category": self.make([CATEGORY, "Nombor Pendaftaran Istimewa"]),
-            "area": self.make(AREAS), "prefix": {}, "suffix": {}, "mode": self.make(["Nombor", "Julat"]),
+            "area": self.make(AREAS),
+            "prefix": {},
+            "suffix": {},
+            "mode": self.make(["Nombor", "Julat"]),
         }
         self.clear()
 
@@ -69,15 +84,29 @@ class Form:
         return old + ([f'["addChd",["{self.box[name]}",{rows}]]'] if rows else [])
 
     def tree(self):
-        names = {"category": "seriesCategoryComboBoxId", "area": "plateAreaComboBoxId", "prefix": "chooseComboBoxId",
-                 "suffix": "suffixComboBoxId", "mode": "nomborComboBoxId"}
+        names = {
+            "category": "seriesCategoryComboBoxId",
+            "area": "plateAreaComboBoxId",
+            "prefix": "chooseComboBoxId",
+            "suffix": "suffixComboBoxId",
+            "mode": "nomborComboBoxId",
+        }
         out = [
-            {"cls": "zul.inp.Combobox", "uuid": self.box[k], "id": names[k], "label": "",
-             "items": [[t, u] for u, t in self.items[k].items()]} for k in self.box
+            {
+                "cls": "zul.inp.Combobox",
+                "uuid": self.box[k],
+                "id": names[k],
+                "label": "",
+                "items": [[t, u] for u, t in self.items[k].items()],
+            }
+            for k in self.box
         ]
         out.append({"cls": "zul.inp.Intbox", "uuid": self.number, "id": "noIntBoxId", "label": "", "items": []})
-        for u, i, label in ((self.find, "", "Cari"), (self.book, "bookingAndPayButtonId", "Seterusnya"),
-                            (self.back, "backToButtonId", "Kembali")):
+        for u, i, label in (
+            (self.find, "", "Cari"),
+            (self.book, "bookingAndPayButtonId", "Seterusnya"),
+            (self.back, "backToButtonId", "Kembali"),
+        ):
             out.append({"cls": "zul.wgt.Button", "uuid": u, "id": i, "label": label, "items": []})
         return out
 
@@ -85,16 +114,25 @@ class Form:
         parts = []
         for w in self.tree():
             kids = ",".join(f"['zul.inp.Comboitem','{u}',{{label:'{t}'}},[]]" for t, u in w["items"])
-            props = ",".join(p for p in (f"id:'{w['id']}'" if w["id"] else "", f"label:'{w['label']}'" if w["label"] else "",
-                                         "$onChange:true") if p)
+            props = ",".join(
+                p
+                for p in (
+                    f"id:'{w['id']}'" if w["id"] else "",
+                    f"label:'{w['label']}'" if w["label"] else "",
+                    "$onChange:true",
+                )
+                if p
+            )
             parts.append(f"['{w['cls']}','{w['uuid']}',{{{props}}},[{kids}]]")
         return [f'["addChd",["{self.root}",{",".join(parts)}]]']
 
     def popup(self, text):
         self.close = uid()
-        return [f"[\"addChd\",[\"{self.root}\",['zul.wnd.Window','{uid()}',{{id:'messageBox'}},["
-                f"['zul.wgt.Label','{uid()}',{{value:'{text}'}},[]],"
-                f"['zul.wgt.Button','{self.close}',{{$onClick:true,label:'Tutup'}},[]]]]]]"]
+        return [
+            f"[\"addChd\",[\"{self.root}\",['zul.wnd.Window','{uid()}',{{id:'messageBox'}},["
+            f"['zul.wgt.Label','{uid()}',{{value:'{text}'}},[]],"
+            f"['zul.wgt.Button','{self.close}',{{$onClick:true,label:'Tutup'}},[]]]]]]"
+        ]
 
     def event(self, command, uuid, data):
         if command == "onSelect":
@@ -148,14 +186,20 @@ async def home():
 
 
 def login_page(modal: str = "") -> str:
-    box = (f'<div class="z-window-modal">{modal} '
-           '<button type="button" onclick="this.parentNode.remove()">Tutup</button></div>') if modal else ""
+    box = (
+        (
+            f'<div class="z-window-modal">{modal} '
+            '<button type="button" onclick="this.parentNode.remove()">Tutup</button></div>'
+        )
+        if modal
+        else ""
+    )
     return f"""{box}<form method=post action=/public/dologin>
 <input type=radio name=kind value=citizen data-w=citizenPRId>
 <input name=username data-w=txtusername>
 <input type=password name=password data-w=txtpassword>
 <input name=captcha data-w=inputCaptchaId>
-<img src="/public/captcha.jpg?v={state['captcha_seq']}" width=10 height=10>
+<img src="/public/captcha.jpg?v={state["captcha_seq"]}" width=10 height=10>
 <button id=in>Log Masuk</button></form>
 <script>window.zk={{Widget:{{$:e=>({{id:e.dataset.w}})}}}}</script>"""
 
@@ -206,8 +250,13 @@ async def idle():
 async def newform():
     form = Form()
     forms[form.desktop] = form
-    summons = {"cls": "zul.inp.Combobox", "uuid": uid(), "id": "chooseComboBoxId", "label": "",
-               "items": [[label, uid()] for label in SUMMONS]}
+    summons = {
+        "cls": "zul.inp.Combobox",
+        "uuid": uid(),
+        "id": "chooseComboBoxId",
+        "label": "",
+        "items": [[label, uid()] for label in SUMMONS],
+    }
     return {"desktop": form.desktop, "widgets": [summons, *form.tree()]}
 
 

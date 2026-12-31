@@ -5,6 +5,7 @@ import os
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 os.environ.update(JPJ_BASE="http://127.0.0.1:8901/public", HEADLESS="1", PAUSE="0")
@@ -13,11 +14,12 @@ sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 import uvicorn  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 
-import app as finder_app  # noqa: E402
+import app  # noqa: E402
 import fake_jpj  # noqa: E402
+from plate_finder import finder as finder_module  # noqa: E402
 
 WANT = {"VSF 1234", "VSF 5678", "DFU 1234", "JL 5678 J", "QMX 5678", "MALAYSIA 1234"}
-finder, fake = finder_app.finder, fake_jpj.state
+finder, fake = app.finder, fake_jpj.state
 
 
 def serve(asgi, port):
@@ -33,16 +35,16 @@ async def until(check, seconds=40):
 
 
 async def main():
-    finder_app.read_env = lambda: {"JPJ_ID": "test-id", "JPJ_PASSWORD": "test-pass"}
+    finder_module.read_env = lambda: {"JPJ_ID": "test-id", "JPJ_PASSWORD": "test-pass"}
     calls = {"n": 0}
 
     def read_captcha(_data):
         calls["n"] += 1
         return "WRONG" if calls["n"] == 1 else fake_jpj.state["captcha"]
 
-    finder_app.captcha.solve = read_captcha
+    finder_module.captcha.solve = read_captcha
     serve(fake_jpj.app, 8901)
-    serve(finder_app.app, 8902)
+    serve(app.app, 8902)
     await asyncio.sleep(1)
 
     async with async_playwright() as p:
@@ -126,14 +128,14 @@ async def main():
         assert fake["posts"] - before < 25, "retry went over finished areas again"
         print("ok  an unclear answer is never called unavailable, and Retry only redoes that area")
 
-        finder_app.PAUSE = 0.3
+        finder_module.PAUSE = 0.3
         await look_for("1234", "5678")
         await until(lambda: finder.search["areas_done"] == 2)
         await ui.click("#stop")
         await until(lambda: not finder.search["running"])
         s = finder.search
         assert not s["complete"] and s["areas"][-1]["state"] == "pending" and not s["unknown"], s
-        finder_app.PAUSE = 0
+        finder_module.PAUSE = 0
         await ui.get_by_role("button", name="Resume").click()
         await until(lambda: finder.search["complete"])
         assert {r["plate"] for r in s["found"]} == WANT and (s["checked"], s["unavailable"]) == (14, 7), s
@@ -176,18 +178,18 @@ async def main():
         assert r.status == 403
         print("ok  GET /plates works, rejects bad input and other websites")
 
-        finder_app.SEARCH_LIMIT_PER_IP = 1
-        finder.search_starts_by_ip["127.0.0.1"] = finder_app.deque([time.monotonic()])
+        finder_module.SEARCH_LIMIT_PER_IP = 1
+        finder.search_starts_by_ip["127.0.0.1"] = deque([time.monotonic()])
         r = await ui.request.post(
             "http://127.0.0.1:8902/api/search",
             data={"digits": "1234", "areas": [], "prefixes": []},
         )
         assert r.status == 429
-        finder_app.SEARCH_LIMIT_PER_IP = 10
+        finder_module.SEARCH_LIMIT_PER_IP = 10
         finder.search_starts_by_ip.pop("127.0.0.1", None)
         print("ok  search rate limit rejects bursts")
 
-        finder_app.PAUSE = 0.3
+        finder_module.PAUSE = 0.3
         await look_for("1234", "5678")
         await until(lambda: finder.search["running"])
         other = await browser.new_context()
@@ -213,7 +215,7 @@ async def main():
         await until(lambda: finder.search["complete"])
         assert [x["plate"] for x in finder.search["found"]] == ["DFU 1234"], finder.search
         await other.close()
-        finder_app.PAUSE = 0
+        finder_module.PAUSE = 0
         print("ok  a second search waits its turn and starts automatically")
         await look_for("1234", "5678")
 

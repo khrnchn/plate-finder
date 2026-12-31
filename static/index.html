@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Plate Finder: available Malaysian plate numbers</title>
+    <meta
+      name="description"
+      content="Find available Malaysian car plate numbers in JPJ's current series, across every state."
+    />
+    <link rel="canonical" href="https://plates.khairin.my/" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect y='7' width='32' height='18' rx='4' fill='%230c0c0d'/%3E%3Crect x='1.5' y='8.5' width='29' height='15' rx='3' fill='none' stroke='%2377777b'/%3E%3Ctext x='16' y='20.5' fill='white' font-family='Arial' font-weight='700' font-size='12' text-anchor='middle'%3E88%3C/text%3E%3C/svg%3E"
+    />
+    <meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme:light)" />
+    <meta name="theme-color" content="#111112" media="(prefers-color-scheme:dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Plate Finder" />
+    <meta property="og:url" content="https://plates.khairin.my/" />
+    <meta property="og:title" content="Find an available plate number" />
+    <meta
+      property="og:description"
+      content="Find available Malaysian car plate numbers in JPJ's current series, across every state."
+    />
+    <meta property="og:image" content="https://plates.khairin.my/static/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A Malaysian number plate reading ABC 1234" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1><span class="plate">PLATE FINDER</span></h1>
+        <div class="session">
+          <span class="dot" id="dot"></span><span id="session" role="status">Starting</span
+          ><button class="btn" id="login" type="button" hidden>Connect</button>
+        </div>
+      </header>
+
+      <form id="form" autocomplete="off">
+        <label id="ask" for="digits">Which number do you want on your plate?</label>
+        <div class="search">
+          <div class="chips" id="chips">
+            <input id="digits" inputmode="numeric" enterkeyhint="search" aria-describedby="problem" />
+          </div>
+          <kbd id="slash" title="Press / to jump here">/</kbd>
+          <button class="btn main" id="go" disabled>Search <kbd>↵</kbd></button>
+        </div>
+        <div class="row options">
+          <details class="pop" id="picker">
+            <summary class="btn" id="picked">All areas</summary>
+            <div class="panel" id="panel"></div>
+          </details>
+          <input
+            class="field"
+            id="prefix"
+            placeholder="Any prefix"
+            aria-label="Only search prefixes starting with"
+            title="Only search series starting with these letters, like V or VSF"
+          />
+          <button class="link" id="reset" type="button" hidden>Reset</button>
+          <div id="recent" hidden></div>
+        </div>
+        <p class="problem" id="problem" role="alert" hidden></p>
+      </form>
+
+      <section id="notice" hidden></section>
+
+      <section id="progress" aria-label="Search progress" hidden>
+        <div class="strip num">
+          <span id="lead"></span>
+          <div id="stats"></div>
+          <div class="row">
+            <button class="btn quiet" id="more" type="button" aria-expanded="false" aria-controls="details">
+              <span class="wide">Search details</span><span class="short">Details</span></button
+            ><button class="btn" id="stop" type="button">Stop</button
+            ><button class="btn" id="resume" type="button">Resume</button>
+          </div>
+        </div>
+        <progress id="bar" aria-label="Areas checked"></progress>
+        <div id="details" hidden>
+          <p id="tally" class="num"></p>
+          <div id="issues">
+            <h3>Requires retry</h3>
+            <ul id="affected"></ul>
+          </div>
+          <h3>Areas</h3>
+          <ul id="areas"></ul>
+          <div id="raw">
+            <h3>Technical details</h3>
+            <pre id="technical"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="results" hidden>
+        <div class="bar">
+          <h2 id="count" role="status"></h2>
+          <div class="row" id="tools">
+            <button class="btn quiet" id="saved" type="button"></button>
+            <details class="pop" id="sift">
+              <summary class="btn quiet" id="sifted">Filter and sort</summary>
+              <div class="panel">
+                <label
+                  >Prefix or area<input class="field" id="filter" type="search" placeholder="VSF, Johor, Sabah"
+                /></label>
+                <label id="numbers">Searched number<select class="field" id="number"></select></label>
+                <label
+                  >Sort<select class="field" id="sort">
+                    <option value="found">In the order found</option>
+                    <option value="plate">Plate, A to Z</option>
+                    <option value="area">Area, A to Z</option>
+                  </select></label
+                >
+                <label
+                  >Group<select class="field" id="group">
+                    <option value="">No groups</option>
+                    <option value="number">By number</option>
+                    <option value="area">By area</option>
+                  </select></label
+                >
+              </div>
+            </details>
+            <button class="icon" id="layout" type="button"></button>
+          </div>
+        </div>
+        <p class="empty" id="empty"></p>
+        <div id="list"></div>
+      </section>
+
+      <footer>
+        Plates shown here aren't reserved and can sell at any time. Covers the current series only (Nombor Pendaftaran
+        Semasa).
+        <p>
+          Want your own? Plate Finder is free to run on your computer with your own mySIKAP login.
+          <button class="link" id="own" type="button">Run your own</button>
+        </p>
+      </footer>
+    </main>
+    <dialog id="buy" aria-label="Buy on mySIKAP"></dialog>
+    <dialog id="host" aria-labelledby="hosting">
+      <h2 id="hosting">Run your own Plate Finder</h2>
+      <p>
+        Paste this into an AI agent that can run commands on your computer, like Claude Code or Codex. It sets
+        everything up, and you log in to mySIKAP yourself.
+      </p>
+      <pre id="prompt" tabindex="0">
+Set up Plate Finder on this computer so I can search for available Malaysian car plate numbers with my own mySIKAP login.
+
+Repo: https://github.com/khrnchn/plate-finder
+
+1. Clone the repo if it isn't here yet, and read README.md.
+2. Check for Python 3.10 or newer and Google Chrome. If either is missing, ask me before installing it.
+3. Run `make setup`. If python3.14 isn't installed, run `make setup PYTHON=python3` instead.
+4. Start the app and keep it running in the background: `make run` on macOS, or `.venv/bin/python app.py` on Linux. On Windows, use WSL or adapt the Makefile steps. If port 8000 is taken, set PORT to a free one.
+5. A Chrome window opens on the JPJ login page. Ask me to log in there myself. Never ask for my IC number or password in chat, and never open .env.
+6. Check http://127.0.0.1:8000/api/status every few seconds until "state" is "ready". Then open http://127.0.0.1:8000 for me and tell me how to stop and restart the app.
+
+Keep it on this computer only: don't put it on a public address, because it uses my JPJ session. Don't shorten the pause between searches, and don't book or pay for anything.</pre>
+      <div class="row">
+        <button class="btn main" id="copyprompt" type="button" aria-live="polite">Copy prompt</button
+        ><a class="btn" href="https://github.com/khrnchn/plate-finder" target="_blank" rel="noreferrer"
+          >View on GitHub</a
+        ><button class="btn" id="closehost" type="button">Close</button>
+      </div>
+    </dialog>
+    <div id="toast" role="status"></div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

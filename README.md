@@ -1,6 +1,8 @@
 # Plate finder
 
-Finds available JPJ plates (fixed-price current series) for any digits, in every state. Runs on your own computer.
+Finds available JPJ plates (fixed-price current series) for any digits, in every state. Try it at https://plates.khairin.my, or run it on your own computer.
+
+Unofficial personal project, not affiliated with JPJ.
 
 ## Set up once
 
@@ -44,24 +46,44 @@ It replies when the search ends. `complete: false` means some plates weren't che
 | Answer | Meaning |
 |---|---|
 | Available | JPJ showed this exact plate with a price |
-| Confirmed unavailable | JPJ said the number isn't on offer, or the series isn't open |
-| Not checked yet | The search hasn't reached that area |
-| Could not be verified | JPJ gave no clear answer. **Retry failed checks** redoes only those areas |
+| Not reached | The search hasn't checked that area yet |
+| Requires retry | JPJ gave no clear answer. **Retry** redoes only those areas |
 
 ## Good to know
 
 - It only searches. The client refuses to press any button except Cari, Kembali and Tutup.
 - It covers "Nombor Pendaftaran Semasa" only, not "Istimewa".
 - `.env` is plain text, so don't commit or share it. The app types it only into the JPJ login page.
-- Run it for yourself only. It uses your JPJ session, so don't put it on a public server.
+- Everyone who can open the app searches through your JPJ session, so keep your copy on your own computer.
 - Keep the pause between searches. JPJ's server is shared by everyone.
 
-## Files
+## Settings
 
-| File | Job |
-|---|---|
-| `zk_client.py` | Speaks JPJ's `/zkau` format and tracks the changing ids |
-| `captcha.py` | Reads the login CAPTCHA image |
-| `app.py` | Login window, search loop and API |
-| `index.html` | The page |
-| `tests/` | Fake JPJ site, an end-to-end check, and a check of every page state: `make test` |
+Optional environment variables:
+
+| Name | Default | Meaning |
+|---|---|---|
+| `PORT` | `8000` | Port to listen on |
+| `PAUSE` | `0.5` | Seconds between searches |
+| `HEADLESS` | off | `1` runs without a login window, using the login in `.env` |
+| `ALLOWED_HOSTS` | `127.0.0.1,localhost` | Host names the app answers to |
+| `SEARCH_LIMIT_PER_IP`, `SEARCH_LIMIT_PER_IP_WINDOW` | `10`, `600` | Searches one visitor may start, per number of seconds |
+| `SEARCH_LIMIT_GLOBAL`, `SEARCH_LIMIT_GLOBAL_WINDOW` | `60`, `3600` | The same for everyone together |
+
+## Code
+
+```text
+app.py               Web server and API
+plate_finder/
+  finder.py          Login, queue and search loop
+  zk_client.py       Speaks JPJ's /zkau format and tracks the changing ids
+  jpj_page.py        JavaScript that runs inside the JPJ page
+  captcha.py         Reads the login CAPTCHA image
+static/              The page: HTML, CSS, JavaScript and share image
+tests/
+  fake_jpj.py        A fake JPJ site
+  test_app.py        End-to-end check against the fake site
+  test_ui.py         Every state of the page
+```
+
+`make test` runs both checks. They never contact JPJ.

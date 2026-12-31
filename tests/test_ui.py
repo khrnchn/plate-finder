@@ -8,7 +8,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-PAGE = Path(__file__).parent.parent / "index.html"
+STATIC = Path(__file__).parent.parent / "static"
 AREAS = """BEAUFORT,BETONG,BINTULU,JOHOR,KAPIT,KEDAH,KELANTAN,KENINGAU,KOTA KINABALU,KOTA SAMARAHAN,KUCHING,KUDAT,LAHAD DATU,
 LAWAS,LIMBANG,MELAKA,MIRI,MUKAH,NEGERI SEMBILAN,PAHANG,PERAK,PERLIS,PULAU PINANG,SANDAKAN,SARIKEI,SELANGOR,SIBU,SRI AMAN,TAWAU,
 TERENGGANU,WILAYAH PERSEKUTUAN KUALA LUMPUR,WILAYAH PERSEKUTUAN PUTRAJAYA""".replace("\n", "").split(",")
@@ -16,26 +16,60 @@ SHOTS = os.environ.get("SHOTS")
 
 
 def plate(prefix, number, *areas, suffix=""):
-    return {"plate": " ".join(p for p in (prefix, number, suffix) if p), "prefix": prefix, "number": number, "suffix": suffix,
-            "areas": list(areas), "price": "300.00", "checked_at": time.time() - len(prefix) * 40}
+    return {
+        "plate": " ".join(p for p in (prefix, number, suffix) if p),
+        "prefix": prefix,
+        "number": number,
+        "suffix": suffix,
+        "areas": list(areas),
+        "price": "300.00",
+        "checked_at": time.time() - len(prefix) * 40,
+    }
 
 
-FOUND = [plate("SB", "88", "SANDAKAN", suffix="L"), plate("QMX", "1234", "MUKAH", "SIBU"), plate("JYK", "1234", "JOHOR"),
-         plate("KGA", "88", "KEDAH"), plate("MALAYSIA", "1234", "SELANGOR"), plate("VSF", "88", AREAS[30])]
+FOUND = [
+    plate("SB", "88", "SANDAKAN", suffix="L"),
+    plate("QMX", "1234", "MUKAH", "SIBU"),
+    plate("JYK", "1234", "JOHOR"),
+    plate("KGA", "88", "KEDAH"),
+    plate("MALAYSIA", "1234", "SELANGOR"),
+    plate("VSF", "88", AREAS[30]),
+]
 
 
 def snapshot(state="ready", done=0, retry=(), running=False, found=(), numbers=("88", "1234"), error="", **top):
-    areas = [{"name": n, "state": "retry" if n in retry else "done" if i < done else "pending", "checked": 0,
-              "series_done": int(i < done), "series_total": int(i < done)} for i, n in enumerate(AREAS)]
+    areas = [
+        {
+            "name": n,
+            "state": "retry" if n in retry else "done" if i < done else "pending",
+            "checked": 0,
+            "series_done": int(i < done),
+            "series_total": int(i < done),
+        }
+        for i, n in enumerate(AREAS)
+    ]
     current = ""
     if running:
         areas[done].update(state="searching", series_done=3, series_total=11)
         current = AREAS[done]
     finished = sum(a["state"] == "done" for a in areas)
-    search = {"numbers": list(numbers), "only": [], "prefixes": [], "running": running, "complete": finished == 32, "error": error,
-              "elapsed": 84.2, "current": current, "areas_done": finished, "areas_total": 32 if numbers else 0,
-              "areas": areas if numbers else [], "checked": 210, "unavailable": 204, "found": list(found),
-              "unknown": [{"area": a, "plate": "ABC 88", "why": "Ralat sistem"} for a in retry]}
+    search = {
+        "numbers": list(numbers),
+        "only": [],
+        "prefixes": [],
+        "running": running,
+        "complete": finished == 32,
+        "error": error,
+        "elapsed": 84.2,
+        "current": current,
+        "areas_done": finished,
+        "areas_total": 32 if numbers else 0,
+        "areas": areas if numbers else [],
+        "checked": 210,
+        "unavailable": 204,
+        "found": list(found),
+        "unknown": [{"area": a, "plate": "ABC 88", "why": "Ralat sistem"} for a in retry],
+    }
     return {"state": state, "note": "", "areas": AREAS, "resuming": False, "stopping": False, "search": search} | top
 
 
@@ -46,27 +80,71 @@ retrying["search"]["areas"][5].update(state="searching")
 
 STATES = {
     "offline": (snapshot("offline", numbers=()), ["Not connected", "Connect to mySIKAP to search."]),
-    "offline-hosted": (snapshot("offline", numbers=(), auto_login=True, note="JPJ login failed."),
-                       ["Not connected", "Connect to mySIKAP to search.", "JPJ login failed. Press Connect to reconnect."]),
+    "offline-hosted": (
+        snapshot("offline", numbers=(), auto_login=True, note="JPJ login failed."),
+        ["Not connected", "Connect to mySIKAP to search.", "JPJ login failed. Press Connect to reconnect."],
+    ),
     "login": (snapshot("login", numbers=()), ["Waiting for login", "Finish logging in."]),
-    "idle": (snapshot(numbers=()), ["mySIKAP connected", "Which number do you want on your plate?", "Enter up to five numbers."]),
-    "searching-empty": (snapshot(done=5, running=True), ["Checking Kedah", "5 of 32 areas checked", "0 matches", "No matches found yet"]),
-    "searching": (snapshot(done=20, running=True, found=FOUND[:4]), ["Checking Perak", "20 of 32 areas checked", "4 matches", "1:24", "4 plates available"]),
-    "searching-retry": (snapshot(done=20, running=True, retry=("KEDAH", "MIRI"), found=FOUND[:4]), ["18 of 32 areas checked", "2 areas require retry"]),
+    "idle": (
+        snapshot(numbers=()),
+        ["mySIKAP connected", "Which number do you want on your plate?", "Enter up to five numbers."],
+    ),
+    "searching-empty": (
+        snapshot(done=5, running=True),
+        ["Checking Kedah", "5 of 32 areas checked", "0 matches", "No matches found yet"],
+    ),
+    "searching": (
+        snapshot(done=20, running=True, found=FOUND[:4]),
+        ["Checking Perak", "20 of 32 areas checked", "4 matches", "1:24", "4 plates available"],
+    ),
+    "searching-retry": (
+        snapshot(done=20, running=True, retry=("KEDAH", "MIRI"), found=FOUND[:4]),
+        ["18 of 32 areas checked", "2 areas require retry"],
+    ),
     "retrying": (retrying, ["Checking Kedah", "27 of 32 areas checked", "4 areas require retry"]),
     "complete": (snapshot(done=32, found=FOUND), ["Checked all 32 areas", "6 plates available", "RM300"]),
-    "no-matches": (snapshot(done=32), ["No plates available for 88 or 1234", "mySIKAP isn't offering them in any area right now."]),
+    "no-matches": (
+        snapshot(done=32),
+        ["No plates available for 88 or 1234", "mySIKAP isn't offering them in any area right now."],
+    ),
     "stopped": (snapshot(done=12, found=FOUND[:2]), ["Stopped", "12 of 32 areas checked", "Resume"]),
-    "partial": (snapshot(done=32, retry=FAILED, found=FOUND), ["Finished", "27 of 32 areas checked", "5 areas require retry", "Retry"]),
-    "partial-empty": (snapshot(done=32, retry=("KEDAH",)), ["No matches found yet", "1 area still hasn't given a full answer.", "1 area requires retry"]),
-    "expired": (snapshot("login", done=12, found=FOUND[:2], error="JPJ logged you out before the search finished.", resuming=True),
-                ["Session expired", "Log in again in the mySIKAP window.", "12 of 32 areas checked"]),
-    "expired-hosted": (snapshot("login", done=12, found=FOUND[:2], error="JPJ logged you out before the search finished.",
-                                resuming=True, auto_login=True),
-                       ["Reconnecting", "Reconnecting to mySIKAP.", "Your search continues where it stopped."]),
-    "expired-hosted-offline": (snapshot("offline", done=12, found=FOUND[:2], error="JPJ logged you out before the search finished.",
-                                        resuming=True, auto_login=True, note="JPJ login failed."),
-                               ["Session expired", "JPJ login failed. Press Connect to reconnect and continue the search."]),
+    "partial": (
+        snapshot(done=32, retry=FAILED, found=FOUND),
+        ["Finished", "27 of 32 areas checked", "5 areas require retry", "Retry"],
+    ),
+    "partial-empty": (
+        snapshot(done=32, retry=("KEDAH",)),
+        ["No matches found yet", "1 area still hasn't given a full answer.", "1 area requires retry"],
+    ),
+    "expired": (
+        snapshot(
+            "login", done=12, found=FOUND[:2], error="JPJ logged you out before the search finished.", resuming=True
+        ),
+        ["Session expired", "Log in again in the mySIKAP window.", "12 of 32 areas checked"],
+    ),
+    "expired-hosted": (
+        snapshot(
+            "login",
+            done=12,
+            found=FOUND[:2],
+            error="JPJ logged you out before the search finished.",
+            resuming=True,
+            auto_login=True,
+        ),
+        ["Reconnecting", "Reconnecting to mySIKAP.", "Your search continues where it stopped."],
+    ),
+    "expired-hosted-offline": (
+        snapshot(
+            "offline",
+            done=12,
+            found=FOUND[:2],
+            error="JPJ logged you out before the search finished.",
+            resuming=True,
+            auto_login=True,
+            note="JPJ login failed.",
+        ),
+        ["Session expired", "JPJ login failed. Press Connect to reconnect and continue the search."],
+    ),
     "broke": (snapshot(done=12, error="The search stopped early: boom"), ["Search interrupted", "Resume"]),
 }
 
@@ -77,7 +155,8 @@ with sync_playwright() as p:
         page, now, errors, sent = context.new_page(), {}, [], []
         page.on("pageerror", lambda e: errors.append(str(e)))
         context.grant_permissions(["clipboard-read", "clipboard-write"], origin="http://localhost")
-        page.route("http://localhost/", lambda r: r.fulfill(path=PAGE, content_type="text/html"))
+        page.route("http://localhost/", lambda r: r.fulfill(path=STATIC / "index.html"))
+        page.route("**/static/*", lambda r: r.fulfill(path=STATIC / r.request.url.rsplit("/", 1)[1]))
         page.route("**/api/status", lambda r: r.fulfill(json=now["data"]))
 
         def search(route):
@@ -93,7 +172,9 @@ with sync_playwright() as p:
             for text in texts:
                 assert text in body, f"{name}: {text!r} is missing from {body}"
             assert "0 plates" not in body and "Saman" not in body, name
-            assert not any(t in body for t in ("Ralat sistem", "boom", "Technical", "Series opened", "Available\n")), f"{name} shows diagnostics"
+            assert not any(t in body for t in ("Ralat sistem", "boom", "Technical", "Series opened", "Available\n")), (
+                f"{name} shows diagnostics"
+            )
             if data["search"]["found"]:
                 box = page.locator("#list .plate").first.bounding_box()
                 assert box["y"] + box["height"] < 440, f"{name}: the first result is at {box}"
@@ -110,7 +191,9 @@ with sync_playwright() as p:
         now["data"] = snapshot(done=30, running=True, found=FOUND, retry=FAILED)
         page.wait_for_function("document.querySelectorAll('#list li').length === 6")
         assert page.locator("#list li").first.bounding_box() == before
-        assert page.evaluate("document.querySelector('#list li') === first && document.activeElement.ariaLabel === 'Copy SB 88 L'")
+        assert page.evaluate(
+            "document.querySelector('#list li') === first && document.activeElement.ariaLabel === 'Copy SB 88 L'"
+        )
         assert page.locator("#list .plate").all_inner_texts() == [r["plate"] for r in FOUND]
 
         # Sorted lists wait until nobody is using them.
@@ -133,7 +216,12 @@ with sync_playwright() as p:
         page.goto("http://localhost/")
         page.click("#more")
         body = page.inner_text("#details")
-        for text in ("27 checked, 5 to retry, 0 not reached", "Kedah: ABC 88", "KEDAH | ABC 88 | Ralat sistem", "Requires retry"):
+        for text in (
+            "27 checked, 5 to retry, 0 not reached",
+            "Kedah: ABC 88",
+            "KEDAH | ABC 88 | Ralat sistem",
+            "Requires retry",
+        ):
             assert text in body, f"{text!r} is missing from {body}"
         assert page.locator("#lead").evaluate("e => e.scrollWidth <= e.clientWidth")
         if SHOTS:
@@ -173,7 +261,14 @@ with sync_playwright() as p:
         page.fill("#filter", "")
         page.select_option("#group", "number")
         page.select_option("#sort", "plate")
-        assert page.locator("#list .plate").all_inner_texts() == ["JYK 1234", "MALAYSIA 1234", "QMX 1234", "KGA 88", "SB 88 L", "VSF 88"]
+        assert page.locator("#list .plate").all_inner_texts() == [
+            "JYK 1234",
+            "MALAYSIA 1234",
+            "QMX 1234",
+            "KGA 88",
+            "SB 88 L",
+            "VSF 88",
+        ]
         page.keyboard.press("Escape")
         page.get_by_label("Copy SB 88 L").click()
         page.get_by_text("Copied SB 88 L").wait_for()
@@ -209,7 +304,11 @@ with sync_playwright() as p:
         page.click("#closehost")
         page.get_by_text("1 shortlisted plate").wait_for()
         body = page.inner_text("body")
-        assert "Was available" in body and page.locator("#chips .plate").count() == 4 and page.inner_text("#picked") == "7 areas"
+        assert (
+            "Was available" in body
+            and page.locator("#chips .plate").count() == 4
+            and page.inner_text("#picked") == "7 areas"
+        )
         assert not errors, errors
         print(f"ok  {len(STATES)} states and every control at {width}px, {scheme}")
 print("\nAll checks passed.")
