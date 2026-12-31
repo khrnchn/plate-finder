@@ -154,6 +154,9 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface)
 dialog::backdrop{background:#0008}
 dialog .plate{font-size:41px;padding:11px 32px}
 dialog .plate.long{font-size:28px}
+#host{width:min(620px,calc(100vw - 32px))}
+#host h2{margin:0}
+#prompt{max-height:min(340px,45vh);overflow:auto;margin:14px 0;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font:13px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:14px 0}
 dt{color:var(--soft)}dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:8px;padding:9px 14px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .15s}
@@ -257,9 +260,27 @@ footer{margin-top:56px;color:var(--soft);font-size:13px}
   <div id="list"></div>
 </section>
 
-<footer>Plates shown here aren't reserved and can sell at any time. Covers the current series only (Nombor Pendaftaran Semasa).</footer>
+<footer>Plates shown here aren't reserved and can sell at any time. Covers the current series only (Nombor Pendaftaran Semasa).
+  <p>Want your own? Plate Finder is free to run on your computer with your own mySIKAP login. <button class="link" id="own" type="button">Run your own</button></p></footer>
 </main>
 <dialog id="buy" aria-label="Buy on mySIKAP"></dialog>
+<dialog id="host" aria-labelledby="hosting">
+  <h2 id="hosting">Run your own Plate Finder</h2>
+  <p>Paste this into an AI agent that can run commands on your computer, like Claude Code or Codex. It sets everything up, and you log in to mySIKAP yourself.</p>
+  <pre id="prompt" tabindex="0">Set up Plate Finder on this computer so I can search for available Malaysian car plate numbers with my own mySIKAP login.
+
+Repo: https://github.com/khrnchn/plate-finder
+
+1. Clone the repo if it isn't here yet, and read README.md.
+2. Check for Python 3.10 or newer and Google Chrome. If either is missing, ask me before installing it.
+3. Run `make setup`. If python3.14 isn't installed, run `make setup PYTHON=python3` instead.
+4. Start the app and keep it running in the background: `make run` on macOS, or `.venv/bin/python app.py` on Linux. On Windows, use WSL or adapt the Makefile steps. If port 8000 is taken, set PORT to a free one.
+5. A Chrome window opens on the JPJ login page. Ask me to log in there myself. Never ask for my IC number or password in chat, and never open .env.
+6. Check http://127.0.0.1:8000/api/status every few seconds until "state" is "ready". Then open http://127.0.0.1:8000 for me and tell me how to stop and restart the app.
+
+Keep it on this computer only: don't put it on a public address, because it uses my JPJ session. Don't shorten the pause between searches, and don't book or pay for anything.</pre>
+  <div class="row"><button class="btn main" id="copyprompt" type="button" aria-live="polite">Copy prompt</button><a class="btn" href="https://github.com/khrnchn/plate-finder" target="_blank" rel="noreferrer">View on GitHub</a><button class="btn" id="closehost" type="button">Close</button></div>
+</dialog>
 <div id="toast" role="status"></div>
 
 <script>
@@ -535,6 +556,19 @@ function toast(text) {
 async function copy(plate) {
   try { await navigator.clipboard.writeText(plate); toast(`Copied ${plate}`); } catch { toast('Your browser blocked copying'); }
 }
+
+$('own').onclick = () => $('host').showModal();
+$('closehost').onclick = () => $('host').close();
+$('copyprompt').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('prompt').textContent);
+    $('copyprompt').textContent = 'Copied';
+  } catch {
+    getSelection().selectAllChildren($('prompt'));
+    $('copyprompt').textContent = 'Selected, now copy it';
+  }
+  setTimeout(() => $('copyprompt').textContent = 'Copy prompt', 2000);
+};
 
 const price = r => 'RM' + r.price.replace(/\.00$/, '');
 const pressed = r => h('span', { className: 'plate pressed' + (r.plate.length > 8 ? ' long' : '') }, r.plate);

@@ -199,6 +199,14 @@ with sync_playwright() as p:
 
         now["data"] = snapshot(numbers=())
         page.goto("http://localhost/")
+        page.click("#own")
+        page.click("#copyprompt")
+        page.get_by_role("button", name="Copied").wait_for()
+        assert page.evaluate("navigator.clipboard.readText()") == page.locator("#prompt").text_content()
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        if SHOTS:
+            page.screenshot(path=f"{SHOTS}/host-{width}-{scheme}.png")
+        page.click("#closehost")
         page.get_by_text("1 shortlisted plate").wait_for()
         body = page.inner_text("body")
         assert "Was available" in body and page.locator("#chips .plate").count() == 4 and page.inner_text("#picked") == "7 areas"

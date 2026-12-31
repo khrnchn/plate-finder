@@ -4,18 +4,22 @@ Finds available JPJ plates (fixed-price current series) for any digits, in every
 
 ## Set up once
 
-You need Python 3.14 and Google Chrome.
+You need Python 3.14 and Google Chrome. With another Python from 3.10 up, use `make setup PYTHON=python3`.
 
 ```bash
+git clone https://github.com/khrnchn/plate-finder.git
+cd plate-finder
 make setup    # creates .venv and a private .env
 ```
 
 Optional: put your IC number in `JPJ_ID` and your password in `JPJ_PASSWORD` in `.env`. The app fills the login form, reads the CAPTCHA and logs in by itself. Skip it and the login window stays for you to type in.
 
+Or let an AI agent do it: open https://plates.khairin.my, press **Run your own** at the bottom and copy the prompt.
+
 ## Run
 
 ```bash
-make run
+make run    # macOS. On Linux: .venv/bin/python app.py
 ```
 
 1. A Chrome window opens on the JPJ login page. If `.env` has your ID and password, the app fills them in, reads the CAPTCHA and presses Log Masuk. A wrong CAPTCHA read is retried a few times; after that the form is left for you to finish by hand.
