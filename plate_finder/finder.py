@@ -29,13 +29,16 @@ SEARCH_LIMIT_GLOBAL_WINDOW = int(os.environ.get("SEARCH_LIMIT_GLOBAL_WINDOW", "3
 
 
 def read_env() -> dict[str, str]:
-    """Your own login from .env, if you made one. It is only typed into JPJ's login page."""
+    """Your own login from .env or the environment. It is only typed into JPJ's login page."""
     path, found = Path(__file__).parent.parent / ".env", {}
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
             name, sep, value = line.partition("=")
             if sep and not name.lstrip().startswith("#"):
                 found[name.strip()] = value.strip().strip("\"'")
+    for name in ("JPJ_ID", "JPJ_PASSWORD"):
+        if os.environ.get(name):
+            found[name] = os.environ[name]
     return found
 
 

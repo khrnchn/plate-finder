@@ -63,12 +63,25 @@ Optional environment variables:
 
 | Name | Default | Meaning |
 |---|---|---|
+| `BIND_HOST` | `127.0.0.1` | Address to listen on. The Dockerfile sets `0.0.0.0` |
 | `PORT` | `8000` | Port to listen on |
 | `PAUSE` | `0.5` | Seconds between searches |
-| `HEADLESS` | off | `1` runs without a login window, using the login in `.env` |
+| `HEADLESS` | off | `1` runs without a login window, using `JPJ_ID` and `JPJ_PASSWORD` from `.env` or the environment |
 | `ALLOWED_HOSTS` | `127.0.0.1,localhost` | Host names the app answers to |
 | `SEARCH_LIMIT_PER_IP`, `SEARCH_LIMIT_PER_IP_WINDOW` | `10`, `600` | Searches one visitor may start, per number of seconds |
 | `SEARCH_LIMIT_GLOBAL`, `SEARCH_LIMIT_GLOBAL_WINDOW` | `60`, `3600` | The same for everyone together |
+
+## Host it
+
+The `Dockerfile` runs the app without a login window. On [Railway](https://railway.com), create a service from the repo and set:
+
+| Variable | Value |
+|---|---|
+| `JPJ_ID`, `JPJ_PASSWORD` | Your mySIKAP login |
+| `ALLOWED_HOSTS` | The host names you serve it on, separated by commas |
+| `PORT` | `8000` |
+
+Anyone with the link searches through your JPJ session. Run one copy only, since the login and the queue live in memory.
 
 ## Code
 

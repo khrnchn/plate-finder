@@ -18,6 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from plate_finder.finder import HEADLESS, Finder
 
 STATIC = Path(__file__).parent / "static"
+HOST = os.environ.get("BIND_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 SESSION_COOKIE = "pf_sid"
@@ -106,6 +107,7 @@ def client_ip(request: Request) -> str:
     forwarded = request.headers.get("x-forwarded-for", "")
     return (
         request.headers.get("cf-connecting-ip")
+        or request.headers.get("x-real-ip")
         or forwarded.split(",")[0].strip()
         or (request.client.host if request.client else "")
     )
@@ -179,5 +181,5 @@ async def plates(request: Request, digits: str, area: str = "", prefix: str = ""
 
 
 if __name__ == "__main__":
-    print(f"\n  Plate finder: http://127.0.0.1:{PORT}\n")
-    uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
+    print(f"\n  Plate finder: http://{HOST}:{PORT}\n")
+    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
